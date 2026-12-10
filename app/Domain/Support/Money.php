@@ -2,6 +2,7 @@
 
 namespace App\Domain\Support;
 
+use InvalidArgumentException;
 use Stringable;
 
 /**
@@ -57,6 +58,29 @@ final readonly class Money implements Stringable
     public function subtract(self $other): self
     {
         return self::normalize(bcsub($this->amount, $other->amount, 2));
+    }
+
+    /**
+     * Divide em `$parts` partes que somam exatamente este valor (PROJETO.md, 7.3): cada parte é o
+     * quociente arredondado em direção a zero ao centavo e a **última absorve a diferença**.
+     * `100,00` em 3 → `33,33`, `33,33`, `33,34`. Valor pequeno demais para repartir dá partes de
+     * `0,00` (`0,02` em 3 → `0,00`, `0,00`, `0,02`): quem chama é que decide se isso é válido.
+     *
+     * @return list<self>
+     */
+    public function splitEvenly(int $parts): array
+    {
+        if ($parts < 1) {
+            throw new InvalidArgumentException('É preciso dividir em pelo menos 1 parte.');
+        }
+
+        $each = self::normalize(bcdiv($this->amount, (string) $parts, 2));
+        $result = array_fill(0, $parts, $each);
+
+        $alreadyAllocated = bcmul($each->amount, (string) ($parts - 1), 2);
+        $result[$parts - 1] = self::normalize(bcsub($this->amount, $alreadyAllocated, 2));
+
+        return $result;
     }
 
     /** Negativo se for menor, zero se for igual, positivo se for maior. */

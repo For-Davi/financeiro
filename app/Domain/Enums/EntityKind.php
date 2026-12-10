@@ -27,6 +27,22 @@ enum EntityKind: string
         };
     }
 
+    /** Como o usuário chama (glossário, seção 3), para mensagens em português. */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Member => 'devedor',
+            self::Origin => 'origem',
+            self::Category => 'categoria',
+        };
+    }
+
+    /** Para concordar o gênero em mensagens: "arquivado" × "arquivada". */
+    public function isFeminine(): bool
+    {
+        return $this !== self::Member;
+    }
+
     /** Só devedores têm apelidos (`members.aliases`). */
     public function hasAliases(): bool
     {

@@ -5,6 +5,7 @@
 use App\Telegram\Commands\AjudaCommand;
 use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
+use App\Telegram\Dev\DevCommandHandler;
 use App\Telegram\Handlers\PendingActionHandler;
 use App\Telegram\Keyboards\PendingButton;
 use App\Telegram\Middleware\AllowedUsers;
@@ -38,6 +39,24 @@ $bot->onCallbackQueryData(
 )
     ->where('id', PendingButton::UUID_PATTERN)
     ->whereIn('action', PendingButton::actions());
+
+// Comandos de desenvolvimento (F2-08): exercitam o fluxo de proposta → preview → ✅/❌ sem IA. Só ligam
+// com TELEGRAM_ENABLE_DEV_COMMANDS=true e são removíveis (apague este bloco, a pasta app/Telegram/Dev e a
+// chave de config). O padrão `lancar{args}` casa `/lancar` sozinho e `/lancar` + espaço + argumentos,
+// mas não `/lancarxyz`; os argumentos chegam como `?string` e o handler os interpreta.
+if (config('financeiro.telegram.enable_dev_commands')) {
+    $argumentos = '(?:\s.+)';
+
+    $bot->onCommand(
+        'lancar{args}',
+        fn (Nutgram $bot, ?string $args = null) => app(DevCommandHandler::class)->lancar($bot, $args),
+    )->where('args', $argumentos);
+
+    $bot->onCommand(
+        'receber{args}',
+        fn (Nutgram $bot, ?string $args = null) => app(DevCommandHandler::class)->receber($bot, $args),
+    )->where('args', $argumentos);
+}
 
 // Texto livre ainda não é tratado (o agente de IA chega na Fase 3). Só quem
 // passou pelo porteiro chega aqui; para os demais o middleware já fez o log.

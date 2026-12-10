@@ -23,6 +23,11 @@ class AjudaCommand extends Command
             $linhas[] = '/meuid - mostra o seu ID numérico do Telegram';
         }
 
+        if (config('financeiro.telegram.enable_dev_commands')) {
+            $linhas[] = '/lancar - (teste) propõe um lançamento. Ex.: /lancar 10 beatriz nubank 2027-01';
+            $linhas[] = '/receber - (teste) propõe um recebimento. Ex.: /receber 300 beatriz 2026-12';
+        }
+
         $linhas[] = '';
         $linhas[] = 'Lançamentos e consultas por conversa ainda estão em desenvolvimento.';
 

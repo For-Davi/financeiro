@@ -43,6 +43,8 @@ return [
         'admin_ids' => $ids((string) env('TELEGRAM_ADMIN_IDS', '')),
         'allowed_phones' => $telefones((string) env('TELEGRAM_ALLOWED_PHONES', '')),
         'enable_meuid' => (bool) env('TELEGRAM_ENABLE_MEUID', true),
+        // Comandos de teste do fluxo sem IA (/lancar, /receber; F2-08). Desligados por padrão: só em desenvolvimento.
+        'enable_dev_commands' => (bool) env('TELEGRAM_ENABLE_DEV_COMMANDS', false),
     ],
 
     /*

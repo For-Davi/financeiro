@@ -11,6 +11,7 @@ use App\Domain\Enums\PendingStatus;
 use App\Domain\Enums\Role;
 use App\Domain\Proposals\InvalidProposalPayload;
 use App\Domain\Proposals\Proposal;
+use App\Domain\Proposals\UndoProposal;
 use App\Models\PendingAction;
 use App\Models\TelegramUser;
 use Carbon\CarbonInterface;
@@ -55,6 +56,11 @@ final class PendingActionService
     {
         if (Role::forTelegramId($author->telegram_id)?->canWrite() !== true) {
             throw new ActionException('Só quem administra o bot pode pedir alterações.');
+        }
+
+        // O desfazer carrega o autor no payload: só se desfaz a própria ação (conferido de novo na gravação).
+        if ($proposal instanceof UndoProposal && $proposal->authorId !== (int) $author->getKey()) {
+            throw new ActionException('Só dá para desfazer as suas próprias ações.');
         }
 
         $validation = $this->runner->validate($proposal);

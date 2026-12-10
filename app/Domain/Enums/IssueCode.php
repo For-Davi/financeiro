@@ -25,6 +25,10 @@ enum IssueCode: string
     case EntityUnavailable = 'entity_unavailable';
     /** O escopo (IDs, grupo, intervalo de parcelas) não aponta para lançamentos/recebimentos ativos. */
     case ScopeUnavailable = 'scope_unavailable';
+    /** O `/desfazer` não tem ação a desfazer (não é sua, não foi confirmada, já foi desfeita, não deixou linhas). */
+    case UndoUnavailable = 'undo_unavailable';
+    /** O que o `/desfazer` reverteria mudou depois da ação (outra alteração, entidade arquivada…). */
+    case UndoConflict = 'undo_conflict';
 
     // ── alertas ────────────────────────────────────────────────────────────────
     /** Mais parcelas do que o usual (`warn_installments`). */

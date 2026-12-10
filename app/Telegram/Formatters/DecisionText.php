@@ -102,6 +102,7 @@ final class DecisionText
                 : self::count($count, 'recebimento alterado', 'recebimentos alterados'),
             PendingType::DeleteReceipts => self::count($count, 'recebimento apagado', 'recebimentos apagados'),
             PendingType::CreateEntity, PendingType::RenameEntity, PendingType::ArchiveEntity, PendingType::UnarchiveEntity => self::entity($type, $result),
+            PendingType::Undo => 'ação desfeita ('.self::count($count, 'linha revertida', 'linhas revertidas').')',
             null => 'alteração gravada',
         };
     }

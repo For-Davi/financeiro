@@ -34,6 +34,22 @@ enum AuditSubject: string
         };
     }
 
+    /** Lançamentos e recebimentos são apagados por `deleted_at`; entidades nunca são excluídas. */
+    public function usesSoftDeletes(): bool
+    {
+        return $this === self::Movement || $this === self::Receipt;
+    }
+
+    /** O estado de domínio da linha, no mesmo formato que as Actions gravam no `before`/`after`. */
+    public function snapshot(Model $model): array
+    {
+        return match ($this) {
+            self::Movement => MovementChange::snapshot($model),
+            self::Receipt => ReceiptChange::snapshot($model),
+            default => EntityChange::snapshot($model),
+        };
+    }
+
     /** @return class-string<Model> */
     public function modelClass(): string
     {

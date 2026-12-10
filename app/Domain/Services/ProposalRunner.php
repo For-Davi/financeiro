@@ -14,6 +14,7 @@ use App\Domain\Actions\MovementChange;
 use App\Domain\Actions\ReceiptChange;
 use App\Domain\Actions\RenameEntity;
 use App\Domain\Actions\UnarchiveEntity;
+use App\Domain\Actions\UndoPendingAction;
 use App\Domain\Actions\UpdateMovements;
 use App\Domain\Actions\UpdateReceipt;
 use App\Domain\Proposals\ArchiveEntityProposal;
@@ -25,6 +26,7 @@ use App\Domain\Proposals\DeleteReceiptsProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RenameEntityProposal;
 use App\Domain\Proposals\UnarchiveEntityProposal;
+use App\Domain\Proposals\UndoProposal;
 use App\Domain\Proposals\UpdateMovementsProposal;
 use App\Domain\Proposals\UpdateReceiptsProposal;
 use Illuminate\Contracts\Container\Container;
@@ -44,7 +46,8 @@ final class ProposalRunner
 
     /**
      * Erros e alertas da seção 7.1. Propostas de entidade não têm pré-validação (decisão da F2-04):
-     * as Actions recusam na gravação, com mensagem em português.
+     * as Actions recusam na gravação, com mensagem em português. O desfazer é conferido pelo
+     * {@see UndoPlanner} (a ação ainda é desfazível e as linhas continuam como ela as deixou).
      */
     public function validate(Proposal $proposal): ValidationResult
     {
@@ -59,6 +62,7 @@ final class ProposalRunner
             $proposal instanceof RenameEntityProposal,
             $proposal instanceof ArchiveEntityProposal,
             $proposal instanceof UnarchiveEntityProposal => ValidationResult::of([]),
+            $proposal instanceof UndoProposal => $this->action(UndoPlanner::class)->plan($proposal)->validation(),
             default => throw new LogicException('Proposta sem validação: '.$proposal::class),
         };
     }
@@ -85,6 +89,7 @@ final class ProposalRunner
             $proposal instanceof RenameEntityProposal => [$this->action(RenameEntity::class)->handle($proposal->kind, $proposal->id, $proposal->name)],
             $proposal instanceof ArchiveEntityProposal => [$this->action(ArchiveEntity::class)->handle($proposal->kind, $proposal->id)],
             $proposal instanceof UnarchiveEntityProposal => [$this->action(UnarchiveEntity::class)->handle($proposal->kind, $proposal->id)],
+            $proposal instanceof UndoProposal => $this->action(UndoPendingAction::class)->handle($proposal),
             default => throw new LogicException('Proposta sem Action: '.$proposal::class),
         };
     }

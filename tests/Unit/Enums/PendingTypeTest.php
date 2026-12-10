@@ -24,6 +24,7 @@ class PendingTypeTest extends TestCase
             'rename_entity',
             'archive_entity',
             'unarchive_entity',
+            'undo',
         ], array_map(fn (PendingType $tipo): string => $tipo->value, PendingType::cases()));
     }
 
@@ -62,6 +63,7 @@ class PendingTypeTest extends TestCase
             'delete_receipts' => AuditAction::Delete,
             'archive_entity' => AuditAction::Archive,
             'unarchive_entity' => AuditAction::Unarchive,
+            'undo' => AuditAction::Undo,
         ];
 
         foreach (PendingType::cases() as $tipo) {
@@ -73,9 +75,9 @@ class PendingTypeTest extends TestCase
 
     public function test_acoes_de_auditoria_tem_os_textos_que_o_log_ja_usa(): void
     {
-        // O default da AuditLogFactory é 'create'; o /desfazer (F2-09) lê estes textos.
+        // O default da AuditLogFactory é 'create'; o /desfazer (F2-09) lê estes textos e grava 'undo'.
         $this->assertSame(
-            ['create', 'update', 'delete', 'archive', 'unarchive'],
+            ['create', 'update', 'delete', 'archive', 'unarchive', 'undo'],
             array_map(fn (AuditAction $acao): string => $acao->value, AuditAction::cases()),
         );
     }

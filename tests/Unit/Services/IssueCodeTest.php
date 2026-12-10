@@ -18,6 +18,8 @@ class IssueCodeTest extends TestCase
             IssueCode::PeriodOnManyRows,
             IssueCode::EntityUnavailable,
             IssueCode::ScopeUnavailable,
+            IssueCode::UndoUnavailable,
+            IssueCode::UndoConflict,
         ];
 
         foreach ($erros as $codigo) {
@@ -45,7 +47,8 @@ class IssueCodeTest extends TestCase
 
     public function test_nenhum_codigo_fica_de_fora(): void
     {
-        // 7 erros + 6 alertas: se um código novo entrar, este teste obriga a classificá-lo.
-        $this->assertCount(13, IssueCode::cases());
+        // 9 erros (7 do validador + 2 do /desfazer) + 6 alertas: se um código novo entrar, este teste
+        // obriga a classificá-lo.
+        $this->assertCount(15, IssueCode::cases());
     }
 }

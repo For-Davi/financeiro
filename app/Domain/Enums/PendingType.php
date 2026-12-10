@@ -12,6 +12,7 @@ use App\Domain\Proposals\InvalidProposalPayload;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RenameEntityProposal;
 use App\Domain\Proposals\UnarchiveEntityProposal;
+use App\Domain\Proposals\UndoProposal;
 use App\Domain\Proposals\UpdateMovementsProposal;
 use App\Domain\Proposals\UpdateReceiptsProposal;
 
@@ -34,6 +35,7 @@ enum PendingType: string
     case RenameEntity = 'rename_entity';
     case ArchiveEntity = 'archive_entity';
     case UnarchiveEntity = 'unarchive_entity';
+    case Undo = 'undo';
 
     /** @return class-string<Proposal> */
     public function proposalClass(): string
@@ -49,6 +51,7 @@ enum PendingType: string
             self::RenameEntity => RenameEntityProposal::class,
             self::ArchiveEntity => ArchiveEntityProposal::class,
             self::UnarchiveEntity => UnarchiveEntityProposal::class,
+            self::Undo => UndoProposal::class,
         };
     }
 
@@ -61,6 +64,7 @@ enum PendingType: string
             self::DeleteMovements, self::DeleteReceipts => AuditAction::Delete,
             self::ArchiveEntity => AuditAction::Archive,
             self::UnarchiveEntity => AuditAction::Unarchive,
+            self::Undo => AuditAction::Undo,
         };
     }
 

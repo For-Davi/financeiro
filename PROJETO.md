@@ -134,7 +134,7 @@ Telegram ──► Nutgram (polling `nutgram:run`  |  webhook opcional)
 | Pacote | Uso |
 |---|---|
 | `laravel/framework` | Núcleo |
-| `nutgram/laravel` | Bot Telegram (polling, webhook, middleware, teclados inline) |
+| `nutgram/laravel` (1.8.x) | Bot Telegram (polling, webhook, middleware, teclados inline). A 2.x exige PHP 8.4 |
 | `laravel/ai` (1.x) | Agentes, tools, memória de conversa; exige PHP ≥ 8.3, Laravel 12/13 |
 | `barryvdh/laravel-dompdf` | PDF dos relatórios |
 | `pestphp/pest` (ou PHPUnit) | Testes |
@@ -410,13 +410,12 @@ LEGACY_DB_DATABASE=dalle_cost_legacy
 QUEUE_CONNECTION=database
 CACHE_STORE=database
 
-# Telegram (nome exato das variáveis do pacote: confirmar na F0-07)
+# Telegram (TELEGRAM_TOKEN é a variável do pacote nutgram/laravel, confirmada na F0-07)
 TELEGRAM_TOKEN=
 TELEGRAM_ALLOWED_IDS=
 TELEGRAM_ADMIN_IDS=
 TELEGRAM_ALLOWED_PHONES=
 TELEGRAM_ENABLE_MEUID=true
-TELEGRAM_WEBHOOK_SECRET=
 
 # IA (nomes conforme config/ai.php do laravel/ai: confirmar na F3-01)
 ANTHROPIC_API_KEY=
@@ -476,8 +475,12 @@ FINANCEIRO_HIGH_VALUE=50000
   - Resultado (2026-12-10): bot criado no @BotFather com `/setjoingroups` → Disable (`getMe` confirma `can_join_groups: false`). Token validado (`getMe` → `ok:true`) e gravado **só no `.env`**, por prompt oculto no terminal do usuário (nunca passou pelo chat). O ID numérico do usuário veio do `getUpdates` da própria API (sem bot de terceiros) e foi gravado em `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS`; `php artisan config:show financeiro.telegram` lê as duas listas como `int[]`.
   - ⚠️ Repositório público: token, ID e username do bot ficam **somente** no `.env` (ignorado pelo git); não escrevê-los no `PROJETO.md`, em testes ou fixtures. `TELEGRAM_ALLOWED_PHONES` segue vazio (verificação por telefone é opcional) e `TELEGRAM_ENABLE_MEUID=true` até a F0-08.
   - Mensagens antigas ("oi") ficam pendentes na API do Telegram por até 24 h e serão entregues ao primeiro `nutgram:run`: inofensivo, mas esperado.
-- [ ] **F0-07 Instalar `nutgram/laravel`.** Publicar config, registrar handlers, rodar `nutgram:run`. Confirmar a convenção de rotas (`routes/telegram.php`) e os nomes das variáveis `.env`.
-  - Já confirmado na F0-06 (doc do `nutgram/laravel`): o token é `TELEGRAM_TOKEN` (`config/nutgram.php` → `env('TELEGRAM_TOKEN')`); `nutgram:run` faz polling; `safe_mode` liga sozinho com `APP_ENV=production` e, no webhook, usa `md5(config('app.key'))` como secret — então `TELEGRAM_WEBHOOK_SECRET` do `.env.example` provavelmente **não é necessária** (rever aqui e na F5-05).
+- [x] **F0-07 Instalar `nutgram/laravel`.** Publicar config, registrar handlers, rodar `nutgram:run`. Confirmar a convenção de rotas (`routes/telegram.php`) e os nomes das variáveis `.env`.
+  - Já confirmado na F0-06 (doc do `nutgram/laravel`): o token é `TELEGRAM_TOKEN` (`config/nutgram.php` → `env('TELEGRAM_TOKEN')`); `nutgram:run` faz polling; `safe_mode` liga sozinho com `APP_ENV=production` e, no webhook, usa `md5(config('app.key'))` como secret — então `TELEGRAM_WEBHOOK_SECRET` do `.env.example` **não é necessária** e foi removida do `.env.example` e da seção 12 (rever na F5-05).
+  - Resultado (2026-12-10): `composer require nutgram/laravel` instalou **`nutgram/laravel` 1.8.0** + `nutgram/nutgram` 4.53.5 (+ `nutgram/hydrator`, `sergix44/container`). ⚠️ A 2.0.0 (a mais nova) exige **PHP ^8.4** e o ambiente é 8.3.37: o Composer escolheu sozinho a 1.8 (`^1.8`). Não migrar para a 2.x sem atualizar o PHP; a doc online pode descrever a 2.x, então na dúvida conferir o código em `vendor/nutgram/`.
+  - `vendor:publish --tag=nutgram` criou `config/nutgram.php` e `routes/telegram.php` (convenção de rotas confirmada; carregado sozinho, `routes => true`). Em `config/nutgram.php`: `config.polling.allowed_updates = ['message', 'callback_query']` (chave confirmada no `NutgramServiceProvider` da 1.8.0). No console o pacote usa sempre **polling**; em testes (`runningUnitTests`) troca o bot por `Nutgram::fake` (útil na F0-09).
+  - `routes/telegram.php` tem um `/start` **provisório** ("Financeiro no ar.") só para provar o polling; é substituído na F0-08, quando o middleware `AllowedUsers` passa a barrar quem não está na allowlist.
+  - Verificação: `nutgram:list` mostra `onCommand /start`; `nutgram:run --once --pollingTimeout=10` → o bot respondeu "Financeiro no ar." no chat do usuário. ⚠️ `--once` (modo `SingleUpdate`) lê só o **último** update pendente (`offset -1`), processa, confirma e encerra; a 1ª tentativa foi inconclusiva porque o último update era um texto ("oi") sem handler. Para testar um comando, ele tem que ser a última mensagem. Em produção/dev contínuo usar `nutgram:run` (sem `--once`).
 - [ ] **F0-08 Middleware `AllowedUsers` + `/start`, `/ajuda`, `/meuid`.** Regras da seção 9 (inclui a exceção do `/meuid` e a flag que a desliga).
 - [ ] **F0-09 Testes da allowlist** com os utilitários de teste do Nutgram: ID permitido responde; ID fora da lista não recebe nada; grupo é ignorado.
 
@@ -613,4 +616,7 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-10 | F0-05 (publicação) | Primeiro commit `241a779` (57 arquivos, sem `.env`) publicado em `origin/dev` (`For-Davi/financeiro`, público); `dev` acompanha `origin/dev`. Conferido antes do commit: só o `.env.example` é versionado e nenhum nome real restou nos arquivos preparados. |
 | 2026-12-10 | F0-06 | Concluída. Bot criado, entrada em grupos desativada, token validado e guardado só no `.env`; ID do usuário descoberto via `getUpdates` e gravado como admin e allowlist. Detalhes sensíveis (token, ID, username) deliberadamente fora deste arquivo por o repositório ser público. |
 | 2026-12-10 | F0-06 (decisão) | Só o usuário é admin; sem viewers por enquanto (padrão da seção 16). |
+| 2026-12-10 | F0-07 | Concluída. `nutgram/laravel` 1.8.0 instalado, config e rotas publicadas, polling restrito a `message`/`callback_query`, `/start` provisório respondendo no Telegram real via `nutgram:run --once`. |
+| 2026-12-10 | F0-07 (decisão) | **Versão do pacote: 1.8.x**, porque a 2.0.0 exige PHP ^8.4 (ambiente: 8.3.37). Subir o PHP é decisão futura, não necessária agora. |
+| 2026-12-10 | F0-07 (decisão) | `TELEGRAM_WEBHOOK_SECRET` removida do `.env.example` e da seção 12: o pacote deriva o secret do webhook de `md5(APP_KEY)` quando `safe_mode` (ligado com `APP_ENV=production`). Rever na F5-05. |
 | | | |

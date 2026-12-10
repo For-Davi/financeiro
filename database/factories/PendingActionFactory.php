@@ -3,14 +3,16 @@
 namespace Database\Factories;
 
 use App\Domain\Enums\PendingStatus;
+use App\Domain\Proposals\Proposal;
 use App\Models\PendingAction;
 use App\Models\TelegramUser;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * Proposta fictícia, pendente e válida por 30 minutos. O `payload` fica vazio de propósito:
- * o formato de cada tipo de proposta só é definido na F2-05. Quem precisar de um payload
- * específico passa `->state(['payload' => [...]])`.
+ * Proposta fictícia, pendente e válida por 30 minutos. O `payload` fica vazio de propósito: o
+ * formato de cada tipo está nas classes de `App\Domain\Proposals` ({@see Proposal::toPayload()}),
+ * e um payload vazio não passa por `PendingType::decode()`. Quem precisar de uma proposta de
+ * verdade passa `->state(['type' => $p->type(), 'payload' => $p->toPayload()])`.
  *
  * @extends Factory<PendingAction>
  */

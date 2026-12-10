@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Domain\Enums\PendingStatus;
+use App\Domain\Enums\PendingType;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -36,6 +37,7 @@ class PendingAction extends Model
         return [
             'chat_id' => 'integer',
             'message_id' => 'integer',
+            'type' => PendingType::class,
             'payload' => 'array',
             'status' => PendingStatus::class,
             'expires_at' => 'datetime',

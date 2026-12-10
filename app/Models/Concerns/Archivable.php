@@ -7,7 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Para entidades que são arquivadas, nunca excluídas (membros, categorias e origens:
  * PROJETO.md, seções 6.1 e 7.7). Exige a coluna `archived_at` e o cast `datetime`.
- * As ações de arquivar/desarquivar (com auditoria) entram na F2-03.
+ * Quem arquiva e desarquiva são as Actions `ArchiveEntity` e `UnarchiveEntity` (F2-03); a
+ * auditoria é da `PendingActionService` (F2-05).
  */
 trait Archivable
 {

@@ -496,7 +496,12 @@ FINANCEIRO_HIGH_VALUE=50000
 
 **Pronto quando:** `legacy:reconcile` não aponta nenhuma diferença (contagens e somas por membro/período).
 
-- [ ] **F1-01 Migrations de domínio** (6.3) + Models, casts (`decimal:2`, `date`), relacionamentos e enum `OriginKind`.
+- [x] **F1-01 Migrations de domínio** (6.3) + Models, casts (`decimal:2`, `date`), relacionamentos e enum `OriginKind`.
+  - Resultado (2026-12-10): 5 migrations (`2026_12_10_13000{1..5}_create_{members,categories,origins,movements,receipts}_table`), models `Member`, `Category`, `Origin`, `Movement`, `Receipt` em `app/Models/`, enum `App\Domain\Enums\OriginKind` (`card|bank|batch|other`) e trait `App\Models\Concerns\Archivable` (`scopeActive()` e `isArchived()`; as ações de arquivar entram na F2-03). `Movement` e `Receipt` com `SoftDeletes`; `value` com cast `decimal:2` (lido como **string** `"10.00"`, para bcmath), `date_buy`/`date_receipt` como `date`, `aliases` como `array`, `kind` como enum, `payday` como `integer`. `$fillable` explícito em todos (a importação do legado, F1-06, usará o query builder para preservar IDs).
+  - Conferido no banco real (`db:table movements`): `decimal(15,2)`, `period char(7)`, `group_id char(36)`, collation `utf8mb4_0900_ai_ci`, índices `(member_id, period)`, `(origin_id, period)`, `(period)`, `(group_id)` e 3 FKs `restrict`. Dois desvios pequenos da seção 6.3: `name` também indexado em `categories` e `origins` (não só em `members`), para o `NameResolver` da F2-02.
+  - Testes: `tests/Feature/Models/DomainModelsTest.php` (8, com `RefreshDatabase` no `financeiro_test`): relacionamentos e casts, `kind` padrão `other`, soma `0.10 + 0.10 + 0.10 = 0.30` sem float, soft delete, `RESTRICT` ao excluir membro/origem/categoria em uso (e membro com recebimento), `scopeActive`, índices previstos. Suíte: **38 testes, 101 asserções, todos passando**; `pint --test` ok.
+  - 🔒 **Trava nos testes** (`tests/TestCase.php`): `createApplication()` recusa rodar se a conexão padrão não apontar para `financeiro_test`. Motivo: o `<env>` do `phpunit.xml` não sobrescreve uma variável já exportada no shell, e o `RefreshDatabase` apaga todas as tabelas do banco configurado. Provado com `DB_DATABASE=financeiro php artisan test --filter=Tests.Feature.ExampleTest` → falhou com a mensagem da trava, antes de tocar no banco. ⚠️ Nunca provar a trava com um teste que use `RefreshDatabase`.
+  - `php artisan migrate` aplicado no `financeiro` (5 tabelas, vazias). CHECK constraints (valor ≥ 0,01, formato de `period`) **não** foram criadas de propósito: validação fica em PHP (F2-04) e o importador (F1-06) normaliza formatos antigos.
 - [ ] **F1-02 Migrations de controle** (6.4): `telegram_users`, `pending_actions`, `audit_logs`, `llm_usage`; publicar as do `laravel/ai` mais adiante (F3-01).
   - Levar junto o que a F0-08 adiou: o `AllowedUsers` passa a registrar/atualizar `telegram_users` (perfil, `last_seen_at`, papel) para quem está autorizado.
 - [ ] **F1-03 Factories e seeders de desenvolvimento** (dados fictícios para testes e demonstração).
@@ -634,4 +639,7 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-10 | F0-08 (decisão) | Registro em `telegram_users` adiado para a F1-02 (a tabela ainda não existe). Nesta fase o papel vem só do `.env`. |
 | 2026-12-10 | F0-09 | Concluída. 28 testes novos (Role + AllowedUsers) com o bot falso; suíte total 30/30. **Fase 0 concluída** ("Pronto quando" cumprido). |
 | 2026-12-10 | F0-09 (decisão) | O caminho de negar nunca lança exceção (tipo de chat desconhecido e `update_id` não inicializado tratados). Tratador global de exceções do Nutgram fica para a F4-06 (hoje uma exceção em handler derruba o `nutgram:run`). |
+| 2026-12-10 | F1-01 | Concluída. Migrations, models, enum `OriginKind` e trait `Archivable`; 8 testes de schema/models; suíte 38/38; tabelas criadas no `financeiro`. |
+| 2026-12-10 | F1-01 (decisão) | **Trava no `Tests\TestCase`**: testes só rodam no banco `financeiro_test` (o `RefreshDatabase` apagaria o banco real se `DB_DATABASE` do shell vencesse o `phpunit.xml`). |
+| 2026-12-10 | F1-01 (decisão) | Índice em `name` também em `categories` e `origins`; sem CHECK constraints (validação em PHP). |
 | | | |

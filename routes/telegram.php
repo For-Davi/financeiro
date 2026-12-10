@@ -1,21 +1,34 @@
 <?php
-/** @var SergiX44\Nutgram\Nutgram $bot */
 
+/** @var Nutgram $bot */
+
+use App\Telegram\Commands\AjudaCommand;
+use App\Telegram\Commands\MeuIdCommand;
+use App\Telegram\Commands\StartCommand;
+use App\Telegram\Middleware\AllowedUsers;
 use SergiX44\Nutgram\Nutgram;
 
 /*
 |--------------------------------------------------------------------------
-| Nutgram Handlers
+| Handlers do bot (carregados pelo NutgramServiceProvider)
 |--------------------------------------------------------------------------
-|
-| Here is where you can register telegram handlers for Nutgram. These
-| handlers are loaded by the NutgramServiceProvider. Enjoy!
-|
 */
 
-// TEMPORÁRIO (F0-07): handler só para provar que o polling funciona.
-// Será substituído na F0-08, junto com o middleware AllowedUsers, que passa a
-// bloquear qualquer pessoa fora da allowlist antes de chegar aqui.
-$bot->onCommand('start', function (Nutgram $bot) {
-    $bot->sendMessage('Financeiro no ar.');
-})->description('Inicia o bot');
+// Porteiro: roda antes de TODO handler (inclusive o fallback). Quem não está na
+// allowlist não recebe resposta nenhuma. Ver App\Telegram\Middleware\AllowedUsers.
+$bot->middleware(AllowedUsers::class);
+
+$bot->registerCommand(StartCommand::class);
+$bot->registerCommand(AjudaCommand::class);
+
+// Desligue com TELEGRAM_ENABLE_MEUID=false quando todos os IDs estiverem no .env.
+// Mesmo desligado aqui, o middleware também deixa de abrir a exceção para estranhos.
+if (config('financeiro.telegram.enable_meuid')) {
+    $bot->registerCommand(MeuIdCommand::class);
+}
+
+// Texto livre ainda não é tratado (o agente de IA chega na Fase 3). Só quem
+// passou pelo porteiro chega aqui; para os demais o middleware já fez o log.
+$bot->fallback(function (Nutgram $bot) {
+    $bot->sendMessage('Ainda não entendo mensagens livres. Use /ajuda para ver os comandos.');
+});

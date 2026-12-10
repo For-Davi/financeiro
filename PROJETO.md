@@ -435,7 +435,7 @@ FINANCEIRO_HIGH_VALUE=50000
 
 ### Fase 0 — Fundação
 
-**Pronto quando:** o bot responde apenas ao seu ID autorizado e ignora qualquer outra conta.
+**Pronto quando:** o bot responde apenas ao seu ID autorizado e ignora qualquer outra conta. ✔ **Cumprido em 2026-12-10** (teste ao vivo com a conta do usuário + 30 testes automatizados cobrindo estranho, grupo e `/meuid`).
 
 - [x] **F0-01 Verificar ambiente.** PHP ≥ 8.3, Composer, MySQL 8 em execução no WSL, extensões da seção 5. Decidir a versão do Laravel.
   - Resultado (2026-12-10): PHP **8.3.33** ✓ · Composer **2.7.1** ✓ · cliente MySQL **8.0.46** ✓ e servidor respondendo na porta local ✓ · Git **2.34.1** ✓ · pasta do projeto contém só `PROJETO.md`.
@@ -486,8 +486,11 @@ FINANCEIRO_HIGH_VALUE=50000
   - Desenho: o middleware é **global e negar-por-padrão**; o Nutgram o anexa a todo handler, inclusive o `fallback`, então uma mensagem solta de um estranho também passa pelo porteiro. Ordem: chat não privado → ignora + log; `from.id` fora da allowlist → silêncio + `Log::warning('telegram.acesso_negado')` com motivo, `from_id`, tipo do chat e `update_id` (**nunca o texto**); autorizado → segue. Única exceção: o texto exato `/meuid` (com `TELEGRAM_ENABLE_MEUID=true`, só `update->message`, não clique de botão) → o próprio middleware responde só o ID de quem pediu e encerra a cadeia, sem chegar a outro handler. Com a flag `false`, o comando nem é registrado e a exceção some.
   - Verificação: `pint --test --dirty` passou (corrigi `routes/telegram.php` à mão); `Role::forTelegramId` → `Admin` para o ID do usuário e `null` para um ID aleatório e para `null`; `nutgram:list` mostra os 3 comandos + fallback; teste real com `nutgram:run` em segundo plano: `/ajuda` lista os comandos, `/meuid` devolve o ID do próprio usuário, texto solto cai no fallback; `storage/logs/laravel.log` não foi criado (nenhum aviso/erro). ⚠️ O caminho do **estranho** (silêncio + log) e o do **grupo** não deram para testar ao vivo (só há uma conta): ficam na F0-09.
   - Adiado de propósito: a seção 4.1 manda o middleware atualizar `telegram_users` (perfil, `last_seen_at`), mas a tabela só nasce na F1-02 → o registro entra lá. Recomendação: depois que todos os IDs estiverem no `.env`, pôr `TELEGRAM_ENABLE_MEUID=false` (reduz a única exceção ao silêncio).
-- [ ] **F0-09 Testes da allowlist** com os utilitários de teste do Nutgram: ID permitido responde; ID fora da lista não recebe nada; grupo é ignorado.
+- [x] **F0-09 Testes da allowlist** com os utilitários de teste do Nutgram: ID permitido responde; ID fora da lista não recebe nada; grupo é ignorado.
   - Cobrir também (ficou sem teste ao vivo na F0-08): estranho mandando texto solto → silêncio e **exatamente 1** log `telegram.acesso_negado` (conferir que o `fallback` só dispara quando nenhum handler casa, sem duplicar o log); estranho mandando `/meuid` → recebe só o ID; `/meuid arg` de estranho → silêncio; `/meuid` com a flag desligada → silêncio; admin fora de `TELEGRAM_ALLOWED_IDS` → permitido; log nunca contém o texto da mensagem. Em testes o pacote troca o bot por `Nutgram::fake`.
+  - Resultado (2026-12-10): `tests/Feature/Telegram/RoleTest.php` (7) e `tests/Feature/Telegram/AllowedUsersTest.php` (21) com o bot falso, **IDs fictícios (111 admin, 222 viewer, 333 estranho) e `financeiro.telegram.*` definidos no `setUp`** (nunca dependem do `.env`). Cobrem: autorizados (admin, viewer, admin fora da allowlist, fallback, `/meuid`); estranho em `/start`, `/ajuda`, texto solto e clique de botão → silêncio + **exatamente 1** `Log::warning` (motivo, `from_id`, `chat_type`); o log **não contém o texto** da mensagem; `/meuid` de estranho (com e sem `@bot`; com argumento ou flag desligada = silêncio); grupo, supergrupo, canal, `sender` e tipo desconhecido ignorados até para admin; estranho pedindo `/meuid` em grupo ignorado. Suíte inteira: **30 testes, 62 asserções, todos passando** (+ `pint --test` ok). Sem banco (nenhum `RefreshDatabase`).
+  - Achado nos testes, corrigido em produção: no bot falso o `Update::$update_id` não é inicializado e `updateId()` lança `Error` (no Telegram real sempre vem preenchido). O `deny()` agora lê `update()?->update_id ?? null` e o tipo do chat (`Chat::$type` é `ChatType|string`) sem assumir enum — o caminho de negar **nunca pode lançar exceção**, porque no Nutgram uma exceção sem tratador derruba o polling (tratador global de exceções = F4-06).
+  - ⚠️ Armadilhas dos testes do Nutgram (valem para as próximas fases): (1) resolver o bot com `app(Nutgram::class)` **depois** de ajustar a config e **só então** chamar `Log::spy()`, senão o provider recebe `null` como logger; (2) quem fala e o tipo do chat vêm de `setCommonUser()`/`setCommonChat()` (o `hearCallbackQueryData` não aceita remetente); (3) o `routes/telegram.php` é carregado na primeira resolução do bot, então flags lidas ali (`enable_meuid`) têm que ser definidas antes; (4) `assertNoReply()` e `assertCalled('sendMessage', n)` bastam para "silêncio" e "exatamente n respostas".
 
 ### Fase 1 — Banco e importação do legado
 
@@ -543,6 +546,7 @@ FINANCEIRO_HIGH_VALUE=50000
 - [ ] **F4-04 Backup agendado do MySQL** (`mysqldump` + retenção) via scheduler.
 - [ ] **F4-05 Operação:** `nutgram:run` sob Supervisor ou systemd; rotação de logs; README de operação (subir, parar, atualizar, restaurar backup).
 - [ ] **F4-06 Hardening:** rate limit por usuário, mensagens de erro amigáveis, limite de tamanho de entrada.
+  - Incluir um `onException` global no Nutgram (hoje uma exceção em qualquer handler derruba o `nutgram:run`: logar, avisar o usuário com mensagem amigável e seguir). O Nutgram 4.x tem rate limit nativo (`InteractsWithRateLimit`, aplicado como middleware): avaliar antes de escrever o nosso. Conferir no código de `vendor/nutgram/`, não só na doc (a doc online já descreve a 5.x).
 
 ### Fase 5 — Opcional (conforme necessidade)
 
@@ -628,4 +632,6 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-10 | F0-08 | Concluída. Middleware global `AllowedUsers` (negar por padrão: chat privado + allowlist por `from.id`, silêncio + log para os demais), enum `Role`, comandos `/start`, `/ajuda`, `/meuid` e `fallback`. Testado ao vivo com a conta do usuário; caminho do estranho/grupo fica para a F0-09. |
 | 2026-12-10 | F0-08 (decisão) | **Admin é implicitamente permitido** (não precisa estar também em `TELEGRAM_ALLOWED_IDS`). Era a sugestão do Log da F0-04, agora decidida. |
 | 2026-12-10 | F0-08 (decisão) | Registro em `telegram_users` adiado para a F1-02 (a tabela ainda não existe). Nesta fase o papel vem só do `.env`. |
+| 2026-12-10 | F0-09 | Concluída. 28 testes novos (Role + AllowedUsers) com o bot falso; suíte total 30/30. **Fase 0 concluída** ("Pronto quando" cumprido). |
+| 2026-12-10 | F0-09 (decisão) | O caminho de negar nunca lança exceção (tipo de chat desconhecido e `update_id` não inicializado tratados). Tratador global de exceções do Nutgram fica para a F4-06 (hoje uma exceção em handler derruba o `nutgram:run`). |
 | | | |

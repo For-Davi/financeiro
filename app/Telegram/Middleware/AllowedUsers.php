@@ -23,7 +23,7 @@ use SergiX44\Nutgram\Telegram\Properties\ChatType;
  */
 class AllowedUsers
 {
-    public function __invoke(Nutgram $bot, $next): void
+    public function __invoke(Nutgram $bot, callable $next): void
     {
         if ($bot->chat()?->type !== ChatType::PRIVATE) {
             $this->deny($bot, 'chat_nao_privado');
@@ -61,11 +61,17 @@ class AllowedUsers
 
     private function deny(Nutgram $bot, string $motivo): void
     {
+        // Chat::$type é ChatType|string: um tipo que o enum não conhece vem como string.
+        // Negar nunca pode lançar exceção (derrubaria o polling), então não assumimos enum.
+        $tipo = $bot->chat()?->type;
+
         Log::warning('telegram.acesso_negado', [
             'motivo' => $motivo,
             'from_id' => $bot->userId(),
-            'chat_type' => $bot->chat()?->type?->value,
-            'update_id' => $bot->updateId(),
+            'chat_type' => $tipo instanceof ChatType ? $tipo->value : $tipo,
+            // `??` em vez de updateId(): em propriedade tipada não inicializada (como nos
+            // updates do bot falso) o acesso direto lança Error; aqui devolve null.
+            'update_id' => $bot->update()?->update_id ?? null,
         ]);
     }
 }

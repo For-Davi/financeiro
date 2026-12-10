@@ -1,0 +1,609 @@
+# Financeiro — Bot de Telegram + IA (Laravel + MySQL)
+
+> **Documento vivo.** É a fonte de verdade do projeto: descrição, arquitetura e tarefas por etapa.
+> Plano original aprovado: `/home/carlosdavi/.claude/plans/quero-criar-um-sistema-greedy-wombat-of-5ade0ba0-18d6-4b35-809a-0ecd368f6be8.md`
+
+## Como usar este arquivo
+
+1. Em cada sessão, leia as seções 1–4 para contexto e vá direto à **primeira tarefa `[ ]`** da seção 13.
+2. Ao terminar uma tarefa, troque `[ ]` por `[x]` e anote qualquer decisão nova na seção 17 (Log).
+3. Não pule etapas: cada fase só começa quando o "Pronto quando" da anterior estiver verdadeiro.
+4. **Regra de trabalho:** antes de rodar qualquer comando de terminal, mostrar o comando, explicar em português por que é necessário e esperar confirmação. Logins interativos (`gh auth login`, etc.) o usuário roda no próprio terminal.
+5. Dúvida de API de biblioteca → consultar a documentação atual (Context7) antes de escrever código.
+
+Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluída · 🔒 segurança · ⚠️ atenção
+
+---
+
+## 1. Visão geral
+
+Sistema de **gestão financeira pessoal de dívidas a receber**, operado **somente pelo Telegram**. Não há interface web.
+
+- Você cadastra **devedores** (pessoas que lhe devem), **categorias** e **origens** (cartões, bancos, lotes).
+- Você conversa em português com um bot: *"lance 10 reais para Beatriz, cartão Nubank, pagar em janeiro de 2027, compra em 10/12/2026"*.
+- A IA interpreta, **monta uma tabela de confirmação**, e só depois que você toca em ✅ o lançamento entra no banco.
+- O mesmo chat serve para **consultar** ("quanto o Fulano deve em dezembro/2027?"), **editar**, **apagar** e **gerar relatórios** (PDF/CSV).
+- O sistema substitui o painel `dalle-cost` (`/home/carlosdavi/dalle/dalle-cost`, Laravel 12 + Inertia/Vue + MySQL `dalle_cost`) e **reaproveita os dados** dele via dump.
+
+**Princípio central:** a IA **nunca escreve no banco**. Ela só *propõe*; código PHP determinístico grava, disparado por **clique em botão**. Isso é o que torna seguro deixar a IA "administrar tudo".
+
+## 2. Decisões fechadas
+
+| Tema | Decisão |
+|---|---|
+| Framework | **Laravel 13** (exige PHP ≥ 8.3; ambiente tem 8.3.33 — confirmado na F0-01) |
+| Banco | **MySQL 8** (mesmo do legado → dump compatível) |
+| Interface | Somente Telegram (bot), sem web |
+| Biblioteca Telegram | `nutgram/laravel` (polling por padrão, webhook opcional) |
+| IA | Claude **Haiku 5.5** (`claude-haiku-5-5`) via `laravel/ai` (provider `anthropic`); escalar para Sonnet 5.5 (`claude-sonnet-5-5`) só em casos ambíguos |
+| Acesso | Allowlist de `from.id` do Telegram no `.env` + verificação opcional de telefone (compartilhar contato) |
+| Papéis | `admin` (lê e escreve) e `viewer` (somente leitura) |
+| PDF | `barryvdh/laravel-dompdf` (já usado no legado) |
+| Fila/cache | No próprio MySQL (`database`), sem Redis |
+| Hospedagem | Polling (sem domínio/HTTPS); webhook só se necessário |
+| Escopo de IA | Muitos tipos de pergunta e relatório em linguagem natural |
+
+> **Telefone:** bot do Telegram não tem número e não vê o telefone de quem escreve; recebe só o `user_id` numérico. O telefone só chega se a pessoa tocar em "Compartilhar contato" — e é obrigatório conferir `contact.user_id == from.id` (senão alguém encaminha o contato de outra pessoa).
+
+## 3. Glossário (português ↔ banco ↔ IA)
+
+| Termo do usuário | Tabela / campo | Observação |
+|---|---|---|
+| devedor, pessoa, membro | `members` | quem deve dinheiro |
+| categoria | `categories` | ex.: Mercado, Saúde |
+| origem | `origins` | cartão, banco ou lote; `kind` = `card`/`bank`/`batch`/`other` |
+| titular | `origins.member_id` | dono do cartão/conta |
+| vencimento, dia de pagamento | `origins.payday` | dia do mês (1–31) |
+| lançamento, gasto, compra | `movements` | uma linha por parcela |
+| período, competência, "pagar em…" | `movements.period` (`YYYY-MM`) | mês em que será pago |
+| data da compra | `movements.date_buy` | data real da compra |
+| parcela | `movements.installment` (`i/N`) + `group_id` | parcelas do mesmo grupo |
+| recebimento, pagamento recebido | `receipts` | dinheiro que o devedor pagou |
+| saldo devedor | calculado | `Σ movimentos − Σ recebimentos` |
+
+---
+
+## 4. Arquitetura
+
+```
+Telegram ──► Nutgram (polling `nutgram:run`  |  webhook opcional)
+              │
+              ├─ Middleware AllowedUsers ── from.id ∈ TELEGRAM_ALLOWED_IDS, só chat privado,
+              │                              não autorizado = silêncio + log
+              │
+              ├─ Comandos (/ajuda /meuid /desfazer /custo /cancelar) ──► handlers determinísticos
+              │
+              ├─ callback_query (✅ ❌ ✏️ 🔎) ──► PendingActionService  (SEM IA)
+              │
+              └─ texto (depois: voz/foto) ──► AgentHandler ──► FinanceAgent (Laravel AI SDK → Claude Haiku 5.5)
+                                                │  contexto: data de hoje (America/Sao_Paulo), glossário,
+                                                │  catálogo compacto de membros/origens/categorias,
+                                                │  pendências ativas do chat, últimos N turnos
+                                                │
+                                                ├─ Tools de LEITURA  → Eloquent parametrizado → resultado volta ao modelo
+                                                └─ Tools de ESCRITA  → valida em PHP → cria PendingAction
+                                                                          │
+                          Preview gerado pelo PHP (<pre> + botões) ◄──────┘
+                                    │ toque em ✅
+                                    ▼
+                          PendingActionService::confirm
+                          revalida → DB::transaction → grava → audit_logs → edita a mensagem
+```
+
+### 4.1 Fluxo de uma mensagem de texto
+
+1. Telegram entrega o update ao Nutgram (`allowed_updates`: apenas `message` e `callback_query`).
+2. **Middleware** descarta chats que não sejam privados e IDs fora da allowlist (exceção controlada: `/meuid`, ver F0-08). Atualiza `telegram_users` (perfil, `last_seen_at`) e define o papel.
+3. Roteamento: comando → handler fixo; callback → `PendingActionHandler`; texto → `AgentHandler`.
+4. `AgentHandler`: trava por chat (`Cache::lock`) para serializar mensagens; checa teto diário e rate limit; envia `sendChatAction typing`; monta contexto; chama o agente.
+5. Tools de leitura devolvem dados ao modelo, que redige a resposta em texto.
+6. Tools de escrita (`propose_*`) **validam em PHP**, gravam um `PendingAction` e devolvem ao modelo um resumo curto.
+7. ⚠️ **O preview mostrado ao usuário é gerado pelo PHP a partir do `payload`, nunca copiado do texto do modelo** — assim o que aparece na tabela é exatamente o que será gravado.
+8. A mensagem do bot sai com botões `[✅ Confirmar] [✏️ Corrigir] [❌ Cancelar]`.
+
+### 4.2 Fluxo de confirmação e correção
+
+- `callback_data` usa `a:{uuid}:ok|no|ed` (≤ 64 bytes, limite do Telegram).
+- 🔒 No callback: `from.id` deve ser o autor da pendência **e** ter papel `admin`.
+- Confirmar é **idempotente**: `UPDATE pending_actions SET status='confirmed' WHERE id=? AND status='pending' AND expires_at > now()`; se 0 linhas afetadas, não grava nada (clique duplo / reenvio seguro).
+- A gravação revalida tudo (entidades ainda existem e não estão arquivadas) dentro de `DB::transaction` e escreve `audit_logs` com `before/after`.
+- **Corrigir:** o usuário responde em texto ("é 2026", "muda para 12x"); o agente vê a pendência ativa no contexto e chama `revise_proposal(id, mudanças)`. O PHP revalida, atualiza o payload e **edita a mesma mensagem** (`editMessageText`). Se o usuário usar *reply* numa mensagem do bot, essa pendência tem prioridade.
+- Pendências expiram (padrão 30 min) via `php artisan pending:expire` agendado.
+
+### 4.3 Componentes
+
+| Componente | Responsabilidade |
+|---|---|
+| `AllowedUsers` (middleware) | Allowlist, papéis, chat privado |
+| `AgentHandler` | Orquestra chamada à IA, limites, erros, registro de uso |
+| `FinanceAgent` | Prompt de sistema + tools, via `laravel/ai` |
+| Tools (`app/Ai/Tools/*`) | Interface entre IA e domínio; cada uma valida entrada |
+| `Domain/Actions/*` | Regras de escrita (criar parcelas, atualizar, apagar, receber, entidades) |
+| `NameResolver` | Resolve nomes digitados → IDs (acento/caixa, alias, aproximação) |
+| `ProposalValidator` | Erros e alertas (datas absurdas, valores altos, etc.) |
+| `PendingActionService` | Criar, revisar, confirmar, cancelar, expirar |
+| `PreviewFormatter` | Tabela em `<pre>`, truncamento (4096 chars), escape de HTML |
+| `BalanceService` | Saldo = recebimentos − movimentos por membro/período |
+| `ReportService` | Dados + PDF/CSV dos relatórios |
+| `AuditLog` + `/desfazer` | Rastreio e reversão da última ação confirmada |
+
+---
+
+## 5. Stack e dependências
+
+| Pacote | Uso |
+|---|---|
+| `laravel/framework` | Núcleo |
+| `nutgram/laravel` | Bot Telegram (polling, webhook, middleware, teclados inline) |
+| `laravel/ai` (1.x) | Agentes, tools, memória de conversa; exige PHP ≥ 8.3, Laravel 12/13 |
+| `barryvdh/laravel-dompdf` | PDF dos relatórios |
+| `pestphp/pest` (ou PHPUnit) | Testes |
+| `laravel/pint` | Estilo de código |
+
+Alternativa registrada: se o `laravel/ai` não expuser algo necessário da Anthropic (cache de prompt, contagem de tokens), usar o SDK oficial `anthropics/anthropic-sdk-php` — decidir no *spike* da F3-01.
+
+Extensões PHP necessárias: `pdo_mysql`, `mbstring`, `bcmath`, `intl`, `dom`, `json` (e `gd` se o PDF usar imagens).
+
+---
+
+## 6. Banco de dados (MySQL 8)
+
+### 6.1 Convenções
+
+- Charset `utf8mb4`; collation `utf8mb4_0900_ai_ci` (ou `utf8mb4_unicode_ci`): **sem distinção de acento e caixa**, o que ajuda a casar "beatriz" com "Beatriz".
+- **Dinheiro:** `DECIMAL(15,2)` no banco e `bcmath` no PHP. Nunca `float`.
+- **Período:** `CHAR(7)` no formato `YYYY-MM` (permite comparação e ordenação como texto).
+- Fuso da aplicação: `America/Sao_Paulo` (`APP_TIMEZONE`).
+- Chaves estrangeiras com `RESTRICT`; entidades são **arquivadas** (`archived_at`), não apagadas; `movements` e `receipts` usam **soft delete** (`deleted_at`).
+- Fila e cache no MySQL (`QUEUE_CONNECTION=database`, `CACHE_STORE=database`).
+
+### 6.2 Bancos e usuários
+
+| Banco | Para quê |
+|---|---|
+| `financeiro` | Produção/desenvolvimento do novo sistema |
+| `financeiro_test` | Testes automatizados |
+| `dalle_cost_legacy` | Restauração do dump do legado, usado só na importação (conexão `legacy`) |
+
+Usuário MySQL **dedicado** (`financeiro`) com privilégios apenas nesses bancos — o legado usa `root`; o novo não. Na Fase 5 (opcional) um segundo usuário só com `SELECT`.
+
+### 6.3 Tabelas de domínio (reaproveitadas do legado, IDs preservados)
+
+**`members`** — devedores
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| id | bigint unsigned PK | |
+| name | varchar(120) | indexado |
+| aliases | json null | apelidos ("Bia", "Ful") |
+| archived_at | timestamp null | |
+| created_at / updated_at | timestamp | |
+
+**`categories`** — `id`, `name` varchar(120), `archived_at`, timestamps.
+
+**`origins`** — cartões, bancos, lotes
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| id | bigint unsigned PK | |
+| name | varchar(120) | |
+| kind | enum(`card`,`bank`,`batch`,`other`) default `other` | **novo** |
+| payday | tinyint unsigned null | **1–31**; no legado era string |
+| member_id | bigint unsigned null FK → members | titular |
+| archived_at, timestamps | | |
+
+**`movements`** — lançamentos (uma linha por parcela)
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| id | bigint unsigned PK | |
+| group_id | char(36) null, index | uuid; agrupa parcelas |
+| value | decimal(15,2) | **por parcela** |
+| date_buy | date null | data da compra |
+| period | char(7) | `YYYY-MM` (competência) |
+| member_id / origin_id / category_id | bigint unsigned null FK | RESTRICT |
+| description | text null | |
+| installment | varchar(10) null | `i/N`, ex. `2/5` |
+| deleted_at | timestamp null | **novo** (soft delete) |
+| created_at / updated_at | timestamp | |
+
+Índices: `(member_id, period)`, `(origin_id, period)`, `(period)`, `(group_id)`.
+
+**`receipts`** — recebimentos
+
+| Coluna | Tipo | Notas |
+|---|---|---|
+| id | bigint unsigned PK | |
+| value | decimal(15,2) | |
+| period | char(7) | competência que o pagamento quita |
+| date_receipt | date null | data em que recebeu |
+| member_id | bigint unsigned null FK | |
+| description | varchar(255) null | **novo** |
+| deleted_at | timestamp null | **novo** |
+| timestamps | | |
+
+Índice: `(member_id, period)`.
+
+### 6.4 Tabelas de controle (novas)
+
+| Tabela | Colunas principais | Função |
+|---|---|---|
+| `telegram_users` | id, `telegram_id` (unique), name, username, phone, phone_verified_at, `role` (`admin`/`viewer`), last_seen_at | Perfil de quem fala com o bot. **A autoridade é o `.env`**; a tabela é só registro |
+| `pending_actions` | `id` uuid PK, telegram_user_id, chat_id, message_id, `type`, `payload` json (já resolvido em IDs), `status` (`pending`/`confirmed`/`cancelled`/`expired`/`failed`), expires_at, executed_at, `result` json | Propostas aguardando clique; índices `(status, expires_at)`, `(telegram_user_id, status)` |
+| `audit_logs` | id, telegram_user_id, pending_action_id, `action`, subject_type, subject_id, group_id, `before` json, `after` json, created_at | Rastro de tudo que foi gravado; base do `/desfazer` |
+| `llm_usage` | id, telegram_user_id, model, input_tokens, output_tokens, cost_usd decimal(10,6), created_at | `/custo` e teto diário |
+| tabelas de conversa | publicadas pelo `laravel/ai` (`vendor:publish --tag=ai-migrations`) | Memória curta do chat |
+| `jobs`, `cache`, `cache_locks`, `migrations` | padrão Laravel | |
+
+---
+
+## 7. Regras de negócio
+
+1. **Saldo.** `saldo devedor = Σ movements.value − Σ receipts.value`, filtrado por membro e **`period`** (não por `date_buy`). Positivo = ainda deve; negativo = pagou a mais. Se o ano não for informado, usa o ano corrente (fuso Brasil), como o painel antigo.
+2. **Parcelas.** Para `quantity = N`: cria N linhas; linha *i* tem `period = início + (i−1) meses`, `installment = "i/N"`, mesmo `group_id` (uuid). Compra à vista = `1/1`, com seu próprio `group_id`.
+3. **Valor por parcela vs total.** `movements.value` é sempre *por parcela*.
+   - "3x de 100" → 100 por parcela.
+   - "300 em 3x" / "total 300" → divide; arredonda para baixo ao centavo e a **última parcela absorve a diferença**.
+   - Ambíguo → o bot **pergunta**. O preview sempre mostra *por parcela* e *total*.
+4. **Datas e períodos.**
+   - "janeiro" sem ano → próxima ocorrência futura; o preview mostra o resolvido.
+   - Data de compra omitida → hoje, marcada como "assumido" no preview.
+   - Recebimento sem período → pergunta a competência (sugere o mês corrente).
+5. **Entidades.** Nome inexistente → oferece criar na mesma confirmação; nome ambíguo → botões para escolher; nome parecido (aproximação) → pede confirmação.
+6. **Exclusão.** Apagar parcelas aceita escopo: *só esta*, *todas do grupo*, *a partir da parcela N*, ou *IDs específicos*. Sempre soft delete + confirmação.
+7. **Entidades em uso** (membro/origem/categoria com lançamentos) → só podem ser **arquivadas**, nunca excluídas.
+
+### 7.1 Validações e alertas (em PHP, não no prompt)
+
+| Regra | Tipo |
+|---|---|
+| `value` ≥ 0,01 | erro |
+| `quantity` entre 1 e 1000 | erro (alerta acima de 60) |
+| `period` válido `YYYY-MM` | erro |
+| `date_buy` válida | erro |
+| `date_buy` mais de `FINANCEIRO_MAX_FUTURE_DAYS` (padrão 7) à frente de hoje | ⚠️ alerta |
+| `period` anterior ao mês da compra | ⚠️ alerta |
+| `period` a mais de 60 meses à frente | ⚠️ alerta |
+| `value` acima de `FINANCEIRO_HIGH_VALUE` (padrão R$ 50.000) | ⚠️ alerta |
+| possível duplicata (mesmo membro, valor, origem e data nos últimos 10 min) | ⚠️ alerta |
+
+Erros bloqueiam a proposta; alertas aparecem no preview e o usuário decide.
+
+---
+
+## 8. Camada de IA
+
+### 8.1 Agente
+
+- Provider `anthropic`, modelo padrão `claude-haiku-5-5`.
+- Máximo de **~6 passos** de tool por mensagem; janela de histórico curta (últimos ~10 turnos).
+- Teto diário `FINANCEIRO_LLM_DAILY_BUDGET_USD`: ao estourar, o bot responde que atingiu o limite e só aceita comandos fixos.
+- O **prompt de sistema** (`app/Ai/prompts/system.md`) contém: data/hora de hoje e fuso; glossário da seção 3; regras da seção 7; catálogo compacto (nome + id) de membros, origens e categorias; pendências ativas do chat; instruções de formato de resposta; e a regra *"você só altera dados chamando `propose_*`; nunca afirme que algo foi salvo antes da confirmação"*.
+- Para viewers, as tools de escrita **nem são registradas**.
+
+### 8.2 Tools de leitura (executam direto; Eloquent parametrizado, **sem SQL livre**)
+
+| Tool | Parâmetros principais | Retorno |
+|---|---|---|
+| `find_entities` | `kind` (member/origin/category), `query` | candidatos com id, nome, score |
+| `query_movements` | member, origin, category, period_from, period_to, date_buy_from/to, min/max value, text, installment_group, order, limit | linhas + total |
+| `aggregate` | metric (sum/count/avg), group_by (member/origin/category/period/payday), mesmos filtros | grupos e totais |
+| `get_balance` | member?, period_from, period_to | movimentos, recebimentos, saldo, quebra por origem/vencimento |
+| `list_installments` | group_id ou movement_id | parcelas (pagas/restantes por período) |
+| `query_receipts` | member, period_from/to, date range | recebimentos + total |
+| `generate_report` | type, filters, format (pdf/csv) | arquivo enviado via `sendDocument` |
+
+Tipos de relatório: por devedor/mês, por origem (fatura), por categoria, extrato completo, saldo geral.
+
+### 8.3 Tools de escrita (só propõem)
+
+`propose_movements(itens[])` · `propose_update_movements` · `propose_delete_movements(escopo)` · `propose_receipt` / `propose_update_receipt` / `propose_delete_receipt` · `propose_entity_change(kind, criar|renomear|arquivar, dados)` · `revise_proposal(id, mudanças)`.
+
+Todas: resolvem nomes → IDs, rodam o `ProposalValidator`, criam `PendingAction` e retornam um resumo curto ao modelo.
+
+### 8.4 Exemplos de mensagens → comportamento esperado (base do conjunto de avaliação)
+
+| Mensagem | Esperado |
+|---|---|
+| "lance 10 reais para beatriz no nubank, pagar em janeiro de 2027, compra em 10/12/2026" | `propose_movements` 1 linha, `period=2027-01`, `installment=1/1` |
+| "…compra em 10/12/2027" | mesma proposta com ⚠️ de data muito à frente |
+| "300 em 3x pro fulano no itaú a partir de fevereiro" | 3 linhas de 100,00, períodos 02/03/04, `1/3…3/3` |
+| "3x de 150 pra beatriz no nubank, categoria mercado" | 3 linhas de 150,00 |
+| "fulano me pagou 300 hoje" | pergunta a competência → `propose_receipt` |
+| "quanto o fulano deve em dezembro/2027?" | `get_balance` |
+| "total da fatura do nubank em janeiro" | `aggregate` por origem + período |
+| "o que a beatriz comprou mês passado?" | `query_movements` |
+| "quais parcelas faltam do tênis do fulano?" | `find_entities` → `list_installments` |
+| "apaga as parcelas 4 a 6 desse grupo" | `propose_delete_movements` |
+| "cria categoria Farmácia" | `propose_entity_change` |
+| "o nubank é cartão, vence dia 10, titular Carlos" | `propose_entity_change` (rename/kind/payday) |
+| "me gera o relatório do fulano de 2027" | `generate_report` |
+| "lança 20 pra maria" (Maria não existe) | oferece criar Maria na mesma confirmação |
+| "lança 20 pra ana" (duas Anas) | botões para escolher |
+
+---
+
+## 9. Segurança 🔒
+
+- **Allowlist:** compara `from.id` (nunca `username`), só chat privado. Não autorizado → silêncio + log (não revela que o bot existe).
+- **`/meuid`:** única exceção — responde só o próprio ID numérico a quem pedir, para viabilizar o primeiro cadastro. Desativável com `TELEGRAM_ENABLE_MEUID=false` depois da configuração.
+- **Papéis:** `TELEGRAM_ADMIN_IDS` escrevem; demais IDs da lista leem. Verificado no registro de tools **e** no executor.
+- **Telefone (opcional):** botão "Compartilhar contato"; aceitar só se `contact.user_id == from.id` e o número estiver em `TELEGRAM_ALLOWED_PHONES`.
+- **Webhook (se usado):** validar `secret_token`; deduplicar por `update_id`.
+- **Confirmação:** só o autor confirma; `expires_at`; revalidação no momento de gravar; idempotência por transição de status.
+- **Prompt injection:** conteúdo de `description` volta ao modelo apenas como dado; sem escrita direta, o pior caso é uma proposta errada que você vê antes de confirmar.
+- **HTML do Telegram:** todo texto vindo de usuário/banco passa por `htmlspecialchars` antes de entrar em `<pre>`.
+- **Reversibilidade:** soft delete, `audit_logs`, `/desfazer`, backup agendado.
+- **Segredos:** `.env` fora do git; `ANTHROPIC_API_KEY` e token do bot só no servidor; nunca copiar segredos do legado (usuário `root`, `APP_KEY`).
+- **Custo:** teto diário, limite de passos e rate limit por usuário.
+
+---
+
+## 10. Importação do legado
+
+O projeto antigo **não tem arquivo `.sql`**; o dump será gerado do MySQL `dalle_cost`.
+
+1. Gerar dump apenas dos dados das 5 tabelas (`members`, `categories`, `origins`, `movements`, `receipts`): `mysqldump --no-create-info --complete-insert`.
+2. Restaurar em `dalle_cost_legacy` (conexão `legacy`), sem tocar no banco de origem.
+3. **Inspecionar antes de importar:** valores distintos de `origins.payday`; formatos de `period` e de datas; quantidade de `group_id` nulos; lançamentos com `member_id`/`origin_id`/`category_id` nulos.
+4. `php artisan legacy:import [--dry-run] [--fresh]` copia **na ordem das FKs** (members → categories → origins → movements → receipts), **preservando IDs**, normalizando:
+   - `period`: aceita `YYYY-MM` e o antigo `MM/YYYY`.
+   - `date_buy` / `date_receipt`: aceita `date` e o antigo `d/m/Y`.
+   - `payday`: converte para 1–31; valores inválidos vão para o relatório.
+   - `group_id` nulo (parcelas anteriores a 2026-09-22): **não adivinha agrupamento**; lista em relatório de suspeitas.
+5. `php artisan legacy:reconcile`: compara contagem e `SUM(value)` **por (membro, período)** — e por tabela — entre legado e novo. Tem que fechar **ao centavo**.
+6. Ajustar `AUTO_INCREMENT` após a cópia.
+7. **Não importar:** `users`, `sessions`, `cache`, `jobs`, `personal_access_tokens`.
+8. Pós-importação: classificar `origins.kind` (pode ser pelo chat: "o Nubank é cartão").
+
+⚠️ Pontos do legado que o novo sistema corrige: PDF somava movimentos sem origem mas não os listava; `payday` string ordenava "10" antes de "5"; relatório não mostrava recebimentos nem saldo; exclusão era definitiva.
+
+---
+
+## 11. Estrutura de pastas (alvo)
+
+```
+app/
+  Ai/
+    FinanceAgent.php
+    Tools/                 # FindEntities, QueryMovements, Aggregate, GetBalance, ListInstallments,
+                           # QueryReceipts, GenerateReport, ProposeMovements, ProposeReceipt, ...
+    prompts/system.md
+  Telegram/
+    Middleware/AllowedUsers.php
+    Handlers/              # AgentHandler, PendingActionHandler, CommandHandlers
+    Keyboards/
+    Formatters/PreviewFormatter.php
+  Domain/
+    Actions/               # CreateMovements, UpdateMovements, DeleteMovements, CreateReceipt, ...
+    Services/              # NameResolver, ProposalValidator, PendingActionService, BalanceService, ReportService
+    Enums/                 # OriginKind, PendingStatus, PendingType, Role
+    Support/               # parsers de dinheiro/data/período
+  Models/                  # Member Category Origin Movement Receipt PendingAction AuditLog TelegramUser LlmUsage
+  Console/Commands/        # LegacyImport, LegacyReconcile, ExpirePending, BackupDatabase
+config/financeiro.php      # allowlist, papéis, limites, teto diário, expiração
+database/migrations/
+resources/views/reports/   # blade do PDF
+routes/telegram.php        # registro de handlers (convenção do Nutgram — confirmar na F0-07)
+tests/{Unit,Feature,Ai}/
+PROJETO.md
+```
+
+## 12. Configuração (`.env.example` alvo)
+
+```dotenv
+APP_NAME=Financeiro
+APP_ENV=local
+APP_TIMEZONE=America/Sao_Paulo
+APP_LOCALE=pt_BR
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=financeiro
+DB_USERNAME=financeiro
+DB_PASSWORD=
+DB_COLLATION=utf8mb4_0900_ai_ci
+# conexão do legado (apenas para legacy:import)
+LEGACY_DB_DATABASE=dalle_cost_legacy
+
+QUEUE_CONNECTION=database
+CACHE_STORE=database
+
+# Telegram (nome exato das variáveis do pacote: confirmar na F0-07)
+TELEGRAM_TOKEN=
+TELEGRAM_ALLOWED_IDS=
+TELEGRAM_ADMIN_IDS=
+TELEGRAM_ALLOWED_PHONES=
+TELEGRAM_ENABLE_MEUID=true
+TELEGRAM_WEBHOOK_SECRET=
+
+# IA (nomes conforme config/ai.php do laravel/ai: confirmar na F3-01)
+ANTHROPIC_API_KEY=
+FINANCEIRO_AI_MODEL=claude-haiku-5-5
+FINANCEIRO_LLM_DAILY_BUDGET_USD=1.00
+FINANCEIRO_AGENT_MAX_STEPS=6
+
+# Regras
+FINANCEIRO_PENDING_TTL_MINUTES=30
+FINANCEIRO_MAX_FUTURE_DAYS=7
+FINANCEIRO_HIGH_VALUE=50000
+```
+
+---
+
+## 13. Etapas e tarefas
+
+### Fase 0 — Fundação
+
+**Pronto quando:** o bot responde apenas ao seu ID autorizado e ignora qualquer outra conta.
+
+- [x] **F0-01 Verificar ambiente.** PHP ≥ 8.3, Composer, MySQL 8 em execução no WSL, extensões da seção 5. Decidir a versão do Laravel.
+  - Resultado (2026-12-10): PHP **8.3.33** ✓ · Composer **2.7.1** ✓ · cliente MySQL **8.0.46** ✓ e servidor respondendo na porta local ✓ · Git **2.34.1** ✓ · pasta do projeto contém só `PROJETO.md`.
+  - Extensões exigidas pelo Laravel 13 (ctype, curl, dom, fileinfo, filter, hash, mbstring, openssl, pcre, PDO, session, tokenizer, xml) estão todas presentes; também há `pdo_mysql`, `gd`, `zip`.
+  - **Decisão:** Laravel 13 (correções até Q3/2027 e segurança até mar/2028; o Laravel 12 do legado só recebe segurança desde ago/2026).
+  - ⚠️ Faltam `bcmath` e `intl` (não exigidas pelo Laravel, mas previstas neste plano) → ver F0-01b.
+  - ℹ️ Todo comando `php` imprime um aviso: `redis.so` não carrega (`undefined symbol: igbinary_serialize`, ordem de carga das extensões). Não afeta este projeto (fila e cache no MySQL), mas o aviso pode poluir a saída de comandos; correção opcional em F0-01b.
+- [x] **F0-01b Completar extensões do PHP** *(ação do usuário, exige `sudo`; recomendada antes da Fase 2)*. Instalar `bcmath` (aritmética de dinheiro) e `intl` (formatação pt_BR) com `sudo apt install php8.3-bcmath php8.3-intl` e conferir com `php -m`. Verificado em 2026-12-10: os pacotes existem no repositório `ondrej/php` (candidato 8.3.36, o PHP instalado é 8.3.33, então o apt deve atualizar os pacotes `php8.3-*` junto — correção de patch). O `sudo` exige senha, por isso **esta tarefa é sua**; opcionalmente inclua `unzip` no mesmo comando (`sudo apt install php8.3-bcmath php8.3-intl unzip`).
+  - ⚠️ 1ª e 2ª tentativas (2026-12-10) falharam com **404** em todos os pacotes `php8.3-*`. Diagnóstico: o índice local do PPA `ondrej/php` foi atualizado pela última vez em **2026-11-12** e ainda aponta para a build `8.3.36`, que foi removida; o PPA hoje só tem a **`8.3.37-2`**. Ou seja, o `sudo apt update` ainda não tinha sido executado com sucesso antes do `install`. Comando correto, numa linha só: `sudo apt update && sudo apt install php8.3-bcmath php8.3-intl unzip` (o `&&` impede instalar se o `update` falhar). Depois conferir com `php -m | grep -E "bcmath|intl"`.
+  - ⚠️ Não rodar `sudo apt autoremove` por enquanto: o apt lista `php8.3-mbstring` e `php8.3-sqlite3` como "não mais necessários" (foram instalados como dependência de um metapacote ausente) e removeria extensões que usamos. Se quiser evitar o risco: `sudo apt-mark manual php8.3-mbstring php8.3-sqlite3`.
+  - ✅ Concluída (2026-12-10): `php -m` mostra `bcmath`, `intl`, `mbstring`, `gd`, `pdo_mysql`; PHP agora **8.3.37**; `unzip` instalado (`/usr/bin/unzip`). O aviso do `redis.so` persiste (inofensivo, extensão não usada). O erro de GPG do repositório `yarn` no `apt update` é alheio ao projeto. Opcional: silenciar o aviso do `redis.so` carregando `igbinary` antes dele ou desativando a extensão `redis`, que não usamos. Sem `bcmath`/`intl` o projeto ainda funciona (o Laravel traz `brick/math`), mas o plano assume as duas.
+- [x] **F0-02 Criar o projeto Laravel** em `/home/carlosdavi/financeiro`. ⚠️ O `composer create-project` exige pasta vazia e esta já contém `PROJETO.md`: criar numa pasta temporária e mover, ou mover o arquivo temporariamente.
+  - Resultado (2026-12-10): criado com `composer create-project laravel/laravel` numa pasta irmã temporária e movido com `mv -n` (sem sobrescrever); temporária removida com `rmdir`. Skeleton **v13.11.0**, `php artisan --version` → **Laravel Framework 13.46.0**; `PROJETO.md` intacto.
+  - Sobras do skeleton a tratar na **F0-04**: (a) `database/database.sqlite` criado pelo Composer (migrou `users`, `cache`, `jobs` no SQLite) → apagar; (b) migration padrão `create_users_table` cria `users`, `password_reset_tokens` e `sessions`, que **não usamos** (sem login web; o acesso é `telegram_users`) → remover/ajustar mantendo `cache` e `jobs`; (c) `.env` atual aponta para `DB_CONNECTION=sqlite`, a trocar para MySQL na F0-03.
+  - ⚠️ O skeleton trouxe `CLAUDE.md` e `AGENTS.md` (idênticos) pedindo para instalar o **Laravel Boost**. Não faz parte do plano e **não foi instalado**; decisão registrada na seção 16 e na F0-05.
+  - ℹ️ `unzip` não está instalado, então o Composer extrai pacotes pelo PHP (mais lento e perde permissões de execução). Opcional: `sudo apt install unzip` (ver F0-01b).
+- [x] **F0-03 Preparar o MySQL.** Criar bancos `financeiro` e `financeiro_test`, usuário dedicado com privilégios só neles; configurar `.env`; adicionar a conexão `legacy` em `config/database.php`.
+  - Resultado (2026-12-10): criados `financeiro`, `financeiro_test` e `dalle_cost_legacy` (vazio, aguarda o dump da F1-04), todos `utf8mb4` / `utf8mb4_0900_ai_ci`. Usuário `financeiro` (`@localhost` e `@127.0.0.1`) com `ALL PRIVILEGES` **somente** nesses 3 bancos; senha aleatória gravada apenas no `.env` (chmod 600, ignorado pelo git). Servidor: MySQL 8.0.46, porta 3306.
+  - `.env` agora: `DB_CONNECTION=mysql`, `DB_DATABASE=financeiro`, `DB_USERNAME=financeiro`, `DB_COLLATION=utf8mb4_0900_ai_ci`, `LEGACY_DB_DATABASE=dalle_cost_legacy`. Conexão `legacy` adicionada em `config/database.php` (mesmas credenciais, outro banco).
+  - Verificado com `php artisan db:show` e `db:show --database=legacy`: ambas conectam (0 tabelas em cada).
+  - O dump do legado (F1-04) será gerado com o acesso admin do `dalle-cost`; o usuário `financeiro` só escreve em `dalle_cost_legacy`. O banco de origem `dalle_cost` **não é tocado** por este projeto.
+  - ⚠️ Na F0-01, `mysqladmin ping` sem credenciais voltou *Access denied* para o usuário do sistema (`carlosdavi`): o servidor está no ar, mas não há acesso sem senha. Definir aqui qual acesso administrativo usar para criar bancos e usuário (ex.: `sudo mysql`, ou as credenciais admin que o legado já usa); **não copiar senhas para arquivos versionados**.
+- [x] **F0-04 Configuração base.** Timezone `America/Sao_Paulo`, locale `pt_BR`, fila e cache em `database`; `config/financeiro.php` lendo o `.env`.
+  - Incluir a limpeza das sobras do skeleton (ver F0-02): apagar `database/database.sqlite`; remover/ajustar a migration `create_users_table` (sem `users`/`password_reset_tokens`/`sessions`; manter `cache` e `jobs`) e trocar `SESSION_DRIVER` para `array`/`file`, já que não há sessão web.
+  - Ajustar `phpunit.xml` para os testes rodarem em MySQL `financeiro_test` (o skeleton usa SQLite em memória) e rodar `php artisan migrate` para criar as tabelas padrão.
+  - Resultado (2026-12-10): `config/app.php` → `timezone` = `env('APP_TIMEZONE', 'America/Sao_Paulo')`, `locale` e `faker_locale` = `pt_BR`. `config/financeiro.php` criado (seções `telegram`, `ai`, `rules`; listas de IDs viram `int[]`, telefones viram só dígitos, dinheiro fica como string para bcmath; `config:show financeiro` confirma a leitura do `.env`). `.env`: `APP_NAME=Financeiro`, `APP_LOCALE`/`APP_FAKER_LOCALE=pt_BR`, `SESSION_DRIVER=array`, `CACHE_STORE`/`QUEUE_CONNECTION=database`, `APP_TIMEZONE` e as variáveis `TELEGRAM_*` (vazias, preenchidas na F0-06) e `FINANCEIRO_*`.
+  - Sobras do skeleton removidas: `database/database.sqlite`, migration `create_users_table`, `app/Models/User.php`, `database/factories/UserFactory.php`; `DatabaseSeeder` ficou vazio (dados fictícios na F1-03). `php artisan migrate` criou no `financeiro`: `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `migrations`.
+  - `phpunit.xml` → `DB_CONNECTION=mysql`, `DB_DATABASE=financeiro_test` (o `<env>` do phpunit tem precedência sobre o `.env`; usuário e senha continuam só no `.env`). Cache/sessão `array` e fila `sync` nos testes mantidos.
+  - Verificação: `about` mostra timezone `America/Sao_Paulo`, locale `pt_BR`, cache/fila `database`, sessão `array`; `DB_DATABASE=financeiro_test php artisan db:show` conecta como `financeiro`; `php artisan test` → 2 testes passando. ⚠️ Esses 2 testes não tocam no banco: a conexão real com `financeiro_test` só é exercitada de fato quando houver testes com `RefreshDatabase` (F0-09/F1).
+  - Pendências deixadas de propósito: `config/auth.php` ainda aponta para `App\Models\User` (inofensivo; não há login web — revisar/limpar se algum dia o `config/auth.php` for tocado); rota `/` (welcome) do skeleton ainda existe e é o que o `ExampleTest` testa; `.env.example` completo fica na F0-05.
+- [x] **F0-05 (opcional) `git init`**, `.gitignore`, `.env.example` completo da seção 12.
+  - ✅ Já resolvido (2026-12-10): `CLAUDE.md` e `AGENTS.md` do skeleton (que pediam o Laravel Boost) foram substituídos por um ponteiro curto para este `PROJETO.md`; **Boost não será instalado**. Se algum dia quiser o Boost, é decisão nova.
+  - Resultado (2026-12-10): `git init -b dev`; remoto `origin` = `git@github.com:For-Davi/financeiro.git` (**repositório público**). SSH: o `Host github.com` do `~/.ssh/config` já usa a chave `id_rsa_004`; `ssh -T git@github.com` respondeu `Hi For-Davi!`, então nada precisou ser trocado. `.env.example` completo (seção 12, adaptado) e `.gitignore` reforçado: `.env.*` (menos o `.env.example`), `*.sql`, `*.sql.gz`, `/storage/backups/`, `/storage/app/reports/`.
+  - ⚠️ **Repositório público:** nunca versionar nomes reais de devedores, valores reais, dump do legado, backups ou relatórios gerados (`PROJETO.md`, testes, fixtures e seeders usam só nomes fictícios). Os exemplos do `PROJETO.md` foram anonimizados antes do primeiro commit.
+  - ℹ️ O `.gitignore` **global** do usuário ignora `CLAUDE.md` e `.claude/` (incluindo `.claude/commands/continuar.md`): não vão para o repositório. O `AGENTS.md` leva o mesmo ponteiro para este arquivo. O hook `commit-msg` do template (`~/.git-templates`) só remove trailers de coautoria/atribuição automática da mensagem.
+- [ ] **F0-06 Criar o bot no @BotFather.** Guardar o token no `.env`. Descobrir seu ID (via `/meuid` na F0-08 ou @userinfobot) e preencher `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS`.
+- [ ] **F0-07 Instalar `nutgram/laravel`.** Publicar config, registrar handlers, rodar `nutgram:run`. Confirmar a convenção de rotas (`routes/telegram.php`) e os nomes das variáveis `.env`.
+- [ ] **F0-08 Middleware `AllowedUsers` + `/start`, `/ajuda`, `/meuid`.** Regras da seção 9 (inclui a exceção do `/meuid` e a flag que a desliga).
+- [ ] **F0-09 Testes da allowlist** com os utilitários de teste do Nutgram: ID permitido responde; ID fora da lista não recebe nada; grupo é ignorado.
+
+### Fase 1 — Banco e importação do legado
+
+**Pronto quando:** `legacy:reconcile` não aponta nenhuma diferença (contagens e somas por membro/período).
+
+- [ ] **F1-01 Migrations de domínio** (6.3) + Models, casts (`decimal:2`, `date`), relacionamentos e enum `OriginKind`.
+- [ ] **F1-02 Migrations de controle** (6.4): `telegram_users`, `pending_actions`, `audit_logs`, `llm_usage`; publicar as do `laravel/ai` mais adiante (F3-01).
+- [ ] **F1-03 Factories e seeders de desenvolvimento** (dados fictícios para testes e demonstração).
+- [ ] **F1-04 Gerar e restaurar o dump do legado** em `dalle_cost_legacy` (seção 10, passos 1–2).
+- [ ] **F1-05 Inspeção dos dados reais** (seção 10, passo 3); registrar os achados no Log (seção 17).
+- [ ] **F1-06 Comando `legacy:import`** com `--dry-run` e `--fresh`, preservando IDs e normalizando formatos.
+- [ ] **F1-07 Relatório de suspeitas** (`group_id` nulo, `payday` inválido, órfãos) gravado em arquivo.
+- [ ] **F1-08 Comando `legacy:reconcile`** (contagem e soma por tabela e por membro/período).
+- [ ] **F1-09 Pós-importação:** acertar `AUTO_INCREMENT`; conferir manualmente 3 combinações membro/mês contra o painel antigo.
+
+### Fase 2 — Núcleo de domínio e bot sem IA
+
+**Pronto quando:** é possível lançar, editar, apagar e desfazer **por comandos fixos**, sempre com preview e botão de confirmação, e tudo fica registrado em `audit_logs`.
+
+- [ ] **F2-01 Value objects e parsers** (`Support/`): dinheiro PT-BR ("R$ 1.250,50", "10 reais"), data `dd/mm/aaaa`, período `mm/aaaa` e `YYYY-MM`.
+- [ ] **F2-02 `NameResolver`:** normalização (acento/caixa), aliases, aproximação; retorna `exato | candidatos | nenhum`.
+- [ ] **F2-03 Actions de escrita:** `CreateMovements` (expansão de parcelas, regra 7.2/7.3), `UpdateMovements`, `DeleteMovements` (escopos), `CreateReceipt`/`Update`/`Delete`, ações de entidade (criar, renomear, arquivar).
+- [ ] **F2-04 `ProposalValidator`:** erros e alertas da seção 7.1.
+- [ ] **F2-05 `PendingActionService`:** criar, revisar, confirmar (idempotente), cancelar; comando agendado `pending:expire`.
+- [ ] **F2-06 `PreviewFormatter`:** tabela em `<pre>`, colunas alinhadas, escape de HTML, truncamento em 4096 caracteres (primeiras/últimas linhas + total + botão "ver todas").
+- [ ] **F2-07 Handlers de callback** (✅ ❌ ✏️ 🔎) com checagem de autor e papel.
+- [ ] **F2-08 Comandos de desenvolvimento** que exercitam o fluxo sem IA (ex.: `/lancar 10 beatriz nubank 2027-01`), removíveis depois.
+- [ ] **F2-09 `AuditLog` + `/desfazer`** (reverte a última ação confirmada do usuário).
+- [ ] **F2-10 Testes:** parcelas e arredondamento, idempotência da confirmação, expiração, soft delete, desfazer, permissões.
+
+### Fase 3 — Agente de IA
+
+**Pronto quando:** a frase do exemplo vira o preview correto (com o alerta de data) e consultas de saldo retornam o valor certo.
+
+- [ ] **F3-01 Instalar `laravel/ai` + *spike*.** Configurar provider `anthropic` e modelo `claude-haiku-5-5`; publicar migrations (`ai-migrations`). Confirmar: definição de tools, captura de tokens usados, memória de conversa, e se há como controlar cache de prompt. Se faltar algo essencial, adotar o SDK oficial da Anthropic.
+- [ ] **F3-02 Prompt de sistema e `AgentContextBuilder`:** data de hoje, glossário, regras, catálogo compacto, pendências ativas.
+- [ ] **F3-03 Tools de leitura:** `find_entities`, `query_movements`, `aggregate`, `get_balance`, `list_installments`, `query_receipts` (e `BalanceService`).
+- [ ] **F3-04 Tools de escrita:** `propose_*` e `revise_proposal`, usando as Actions e o validador da Fase 2.
+- [ ] **F3-05 Registro de tools por papel** (viewer sem escrita).
+- [ ] **F3-06 `AgentHandler`:** lock por chat, `typing`, tratamento de erro/timeout com mensagem amigável, envio do preview gerado pelo PHP.
+- [ ] **F3-07 Memória de conversa** com janela limitada e injeção da pendência ativa; prioridade para *reply* a mensagem do bot.
+- [ ] **F3-08 Registro de uso** em `llm_usage` (tokens e custo estimado por chamada) e **teto diário** (`FINANCEIRO_LLM_DAILY_BUDGET_USD`).
+- [ ] **F3-09 Conjunto de avaliação** (~40 frases, incluindo a tabela 8.4) + comando `ai:eval` que roda contra o Haiku e reporta acertos de tool/parâmetros. Escalar para Sonnet só onde falhar.
+
+### Fase 4 — Relatórios e operação
+
+**Pronto quando:** "gere o relatório do Fulano de 2027" entrega o PDF no chat e o sistema roda sozinho (processo supervisionado + backup).
+
+- [ ] **F4-01 `ReportService` + view do PDF**, portando `export_pdf.blade.php` do legado e corrigindo: listar movimentos sem origem ("Sem origem"), ordenar por `payday` numérico, incluir recebimentos e saldo por período, título "Relatório de Dívidas".
+- [ ] **F4-02 `generate_report`** (PDF e CSV) com envio via `sendDocument`; tipos da seção 8.2.
+- [ ] **F4-03 `/custo`:** gasto de IA do dia e do mês a partir de `llm_usage`.
+- [ ] **F4-04 Backup agendado do MySQL** (`mysqldump` + retenção) via scheduler.
+- [ ] **F4-05 Operação:** `nutgram:run` sob Supervisor ou systemd; rotação de logs; README de operação (subir, parar, atualizar, restaurar backup).
+- [ ] **F4-06 Hardening:** rate limit por usuário, mensagens de erro amigáveis, limite de tamanho de entrada.
+
+### Fase 5 — Opcional (conforme necessidade)
+
+- [ ] **F5-01 Mensagens de voz:** transcrição antes de interpretar.
+- [ ] **F5-02 Foto de comprovante/nota:** extração de valor, data e estabelecimento → proposta de lançamento.
+- [ ] **F5-03 Lembretes de vencimento** via scheduler a partir de `origins.payday` e resumo semanal.
+- [ ] **F5-04 Tool `run_readonly_sql`** com usuário MySQL só `SELECT`, validador, `LIMIT` e timeout — apenas se as tools tipadas deixarem lacunas.
+- [ ] **F5-05 Migrar para webhook** (domínio + HTTPS + `secret_token` + deduplicação por `update_id`), se a hospedagem exigir.
+
+---
+
+## 14. Testes e verificação
+
+1. **Importação:** `legacy:reconcile` sem diferenças; amostra manual de 3 combinações membro/mês conferida contra o painel antigo.
+2. **Unitários:** parsers; expansão de parcelas e arredondamento; `BalanceService` contra números conhecidos do legado; confirmação 2× grava 1×.
+3. **Segurança:** conta fora da lista não recebe resposta nem aciona a IA; contato encaminhado de outra pessoa é rejeitado; viewer não consegue confirmar escrita.
+4. **Fluxo real** (`nutgram:run` com bot de teste): enviar a frase do exemplo → preview com alerta → corrigir → ✅ → 1 linha no banco com `group_id`, `period=2027-01`, `installment=1/1`; repetir com ❌ (nada gravado) e com `/desfazer`.
+5. **Avaliação da IA:** `ai:eval` (F3-09) com meta de acerto definida antes de ajustar prompts.
+6. **Custo:** `/custo` confere com o uso no console da Anthropic.
+
+## 15. Custos (estimativa)
+
+Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interação, 3.000 tokens de entrada + 300 de saída por chamada, câmbio ≈ R$ 5,50/US$.
+
+| Modelo | US$/Mtok (entrada/saída) | ≈ por mês | ≈ R$ |
+|---|---|---|---|
+| **Haiku 5.5** (padrão) | 0,10 / 0,50 | US$ 0,5 | **~R$ 3** |
+| Sonnet 5.5 | 2 / 10 | US$ 10 | ~R$ 56 |
+| Opus 5.5 | 4 / 20 | US$ 20 | ~R$ 111 |
+
+| Item | Custo |
+|---|---|
+| Telegram Bot API | grátis |
+| Rodar no seu PC/WSL (polling) | R$ 0 (só funciona com o PC ligado) |
+| VPS pequena 24/7 (1–2 GB) | ~R$ 30–40/mês (varia) |
+| Domínio + HTTPS | só com webhook (~R$ 40–60/ano) |
+| Backups | desprezível |
+
+**Total realista: ~R$ 3 (IA) + R$ 0–40 (infra).**
+
+## 16. Pontos em aberto e riscos
+
+| Ponto | Padrão adotado | Quando decidir |
+|---|---|---|
+| Valores reais de `origins.payday` | converter para 1–31; inválidos vão ao relatório | F1-05 |
+| Parcelas antigas sem `group_id` | deixar avulsas e listar no relatório | F1-07 |
+| Haverá outras pessoas no bot? | só admins escrevem | F0-06 |
+| ~~Versão do Laravel~~ | **decidido: Laravel 13** (PHP 8.3.33 atende) | F0-01 ✔ |
+| ~~`CLAUDE.md`/`AGENTS.md` do skeleton pedem instalar Laravel Boost~~ | **decidido:** não instalar; os dois arquivos agora apontam para o `PROJETO.md` | 2026-12-10 ✔ |
+| `laravel/ai` vs SDK oficial da Anthropic | começar com `laravel/ai` | F3-01 |
+| Hospedagem (PC vs VPS) | polling no PC; VPS quando quiser 24/7 | F4-05 |
+| Limiar de alerta de data futura | 7 dias | F2-04 |
+| **Risco:** modelo interpreta mal uma frase | preview gerado pelo PHP + confirmação por botão + `/desfazer` | contínuo |
+| **Risco:** dump com formatos antigos | importador aceita formatos novos e antigos | F1-06 |
+| **Risco:** gasto de IA fora do esperado | teto diário + limite de passos + `/custo` | F3-08 |
+
+## 17. Log de decisões e andamento
+
+| Data | Fase/Tarefa | Decisão ou nota |
+|---|---|---|
+| 2026-12-10 | Planejamento | Plano aprovado; stack: Laravel + MySQL + Nutgram + `laravel/ai` (Claude Haiku 5.5); acesso por allowlist de IDs no `.env`; polling por padrão. |
+| 2026-12-10 | Planejamento | Legado analisado: saldo = recebimentos − movimentos por membro e `period`; PDF e `payday` com quirks listados na seção 10. Não existe `.sql` no legado. |
+| 2026-12-10 | F0-01 | Ambiente verificado: PHP 8.3.33, Composer 2.7.1, MySQL 8.0.46 (servidor no ar), Git 2.34.1. **Laravel 13 escolhido.** Pendências: `bcmath` e `intl` ausentes (F0-01b, ação do usuário com sudo); aviso inofensivo do `redis.so`; acesso admin ao MySQL a definir na F0-03. |
+| 2026-12-10 | F0-01b | Não executada: `sudo` exige senha. Pacotes `php8.3-bcmath`/`php8.3-intl` confirmados no repositório `ondrej/php`; instalação fica com o usuário. |
+| 2026-12-10 | F0-02 | Projeto criado (skeleton v13.11.0, Laravel 13.46.0) via pasta temporária + `mv -n`. Sobras do skeleton (SQLite, migrations `users`/`sessions`) tratadas na F0-04. `CLAUDE.md`/`AGENTS.md` do skeleton pedem Laravel Boost: não instalado, decisão na F0-05. |
+| 2026-12-10 | F0-01b | 1ª tentativa do usuário falhou com 404 (índice do apt velho). Instrução: `sudo apt update` e repetir o `install`. Aviso: não rodar `apt autoremove` (listaria `php8.3-mbstring`/`php8.3-sqlite3`). |
+| 2026-12-10 | F0-05 (parcial) | `CLAUDE.md`/`AGENTS.md` trocados por ponteiro ao `PROJETO.md`; Laravel Boost **não** será instalado. |
+| 2026-12-10 | F0-03 (decisão) | Acesso administrativo ao MySQL: usar o `root` que o `dalle-cost` já usa, passado ao `mysql` por variável de ambiente (nunca gravado em arquivo ou histórico); usuário dedicado do novo projeto com senha forte gerada, só no `.env` (fora do git). |
+| 2026-12-10 | F0-03 | Bancos `financeiro`, `financeiro_test`, `dalle_cost_legacy` e usuário dedicado `financeiro` criados por script (`bash` + `mysql`, senha nunca exibida). Conexão `legacy` adicionada; `db:show` confirma as duas conexões. `dalle_cost` (origem) intocado. |
+| 2026-12-10 | F0-01b | Concluída pelo usuário: `sudo apt update && sudo apt install php8.3-bcmath php8.3-intl unzip`. Causa das falhas anteriores: índice do PPA `ondrej/php` velho (12/11) apontando para a build 8.3.36 removida; PPA hoje tem 8.3.37-2. PHP 8.3.37 com `bcmath` e `intl`. |
+| 2026-12-10 | Fluxo de trabalho | Criado o atalho `/continuar` (`.claude/commands/continuar.md`): lê o `PROJETO.md`, resume feito/pendente e começa pela primeira tarefa `[ ]` da seção 13. |
+| 2026-12-10 | F0-04 | Concluída. Config base (fuso, locale, cache/fila/sessão), `config/financeiro.php`, `phpunit.xml` em MySQL `financeiro_test`, sobras do skeleton removidas, tabelas padrão migradas. |
+| 2026-12-10 | F0-04 (decisão) | **Fuso `America/Sao_Paulo`** mantido conforme o plano, apesar de a doc do Laravel 13 recomendar `UTC` para `timezone`: o Brasil não tem horário de verão e não há API/web; `date_buy`/`period` são só data, sem fuso. `created_at`/`expires_at` ficam no horário de Brasília. |
+| 2026-12-10 | F0-04 (decisão) | `config/financeiro.php` guarda as listas brutas `allowed_ids` e `admin_ids`; **quem decide se admin precisa estar também na allowlist é o middleware (F0-08)** — sugerido tratar admin como implicitamente permitido, para um admin fora da lista não ficar mudo. Token do bot e secret do webhook ficam na config do Nutgram (F0-07). |
+| 2026-12-10 | F0-05 | Concluída. `git init -b dev`, remoto `origin` = `For-Davi/financeiro` via SSH (chave `id_rsa_004` já era a da conta For-Davi; `~/.ssh/config` não foi alterado). `.env.example` completo e `.gitignore` reforçado. |
+| 2026-12-10 | F0-05 (decisão) | Repositório **público** → nomes dos exemplos do `PROJETO.md` trocados por fictícios (Fulano e Beatriz; Maria e Ana mantidas, são genéricas). Regra daqui em diante: nada de nomes/valores reais de devedores, dump, backup ou relatório no git. |
+| | | |

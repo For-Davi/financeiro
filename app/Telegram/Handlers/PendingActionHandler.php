@@ -12,7 +12,7 @@ use App\Telegram\Formatters\PreviewDocument;
 use App\Telegram\Formatters\PreviewFormatter;
 use App\Telegram\Formatters\PreviewText;
 use App\Telegram\Keyboards\PendingButton;
-use Illuminate\Support\Facades\Log;
+use App\Telegram\Support\TelegramCall;
 use Illuminate\Support\Str;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
@@ -182,17 +182,13 @@ final class PendingActionHandler
     }
 
     /**
-     * Uma chamada ao Telegram que **não pode derrubar o bot**: a falha vai para o log (só o método
-     * e a descrição do erro, que não carrega dados do usuário) e a execução segue.
+     * Uma chamada ao Telegram que **não pode derrubar o bot**: a falha vai para o log e a execução
+     * segue (ver {@see TelegramCall}).
      *
      * @param  callable(): mixed  $call
      */
     private function safely(string $method, callable $call): void
     {
-        try {
-            $call();
-        } catch (Throwable $e) {
-            Log::warning('telegram.chamada_falhou', ['metodo' => $method, 'erro' => $e->getMessage()]);
-        }
+        TelegramCall::attempt($method, $call);
     }
 }

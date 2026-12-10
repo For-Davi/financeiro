@@ -27,6 +27,9 @@ final class DecisionText
 
     public const TRY_AGAIN = 'Não consegui concluir agora. Tente de novo em instantes.';
 
+    /** Como termina uma proposta que venceu sem clique (rodapé no clique; mensagem inteira no `pending:expire`). */
+    public const EXPIRED = '⌛ Esta proposta expirou sem confirmação. Faça o pedido de novo.';
+
     /** O máximo que o Telegram aceita num aviso (`answerCallbackQuery`). */
     private const TOAST_MAX = 200;
 
@@ -65,7 +68,7 @@ final class DecisionText
             DecisionStatus::Confirmed => '✅ Confirmado: '.self::done($result).'.',
             DecisionStatus::Cancelled => '❌ Cancelado. Nada foi gravado.',
             DecisionStatus::Refused => '⛔ Não gravei nada: '.PreviewText::cut($result->message ?? 'a proposta foi recusada.', self::REASON_MAX),
-            DecisionStatus::Expired => '⌛ Esta proposta expirou sem confirmação. Faça o pedido de novo.',
+            DecisionStatus::Expired => self::EXPIRED,
             DecisionStatus::AlreadyHandled, DecisionStatus::Forbidden, DecisionStatus::NotFound => null,
         };
     }

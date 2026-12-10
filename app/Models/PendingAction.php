@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Domain\Enums\PendingStatus;
 use App\Domain\Enums\PendingType;
+use App\Domain\Proposals\InvalidProposalPayload;
+use App\Domain\Proposals\Proposal;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -44,6 +46,16 @@ class PendingAction extends Model
             'executed_at' => 'datetime',
             'result' => 'array',
         ];
+    }
+
+    /**
+     * A proposta que o `payload` guarda, como objeto tipado (é daí que sai o preview).
+     *
+     * @throws InvalidProposalPayload se o payload não tem o formato do `type`
+     */
+    public function proposal(): Proposal
+    {
+        return $this->type->decode($this->payload);
     }
 
     public function user(): BelongsTo

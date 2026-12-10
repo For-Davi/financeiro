@@ -229,6 +229,32 @@ final class PendingActionService
             ->get();
     }
 
+    /**
+     * A pendência para quem só **olha** (✏️ corrigir e 🔎 ver todas): devolve a pendência se ela ainda
+     * espera o clique e quem pede é o autor e ainda admin; senão, o {@see DecisionResult} que diz
+     * por quê (`NotFound`/`Forbidden` sem revelar que ela existe, `Expired`, `AlreadyHandled`).
+     * Não muda nada, a não ser encerrar como `expired` uma pendência que venceu e ainda não foi varrida.
+     */
+    public function openFor(string $id, int $actorTelegramId): PendingAction|DecisionResult
+    {
+        $pending = $this->target($id, $actorTelegramId);
+
+        if ($pending instanceof DecisionResult) {
+            return $pending;
+        }
+
+        if ($pending->status === PendingStatus::Pending && $pending->expires_at->lte(now())) {
+            $this->markExpired((string) $pending->getKey());
+            $pending->refresh();
+        }
+
+        return match ($pending->status) {
+            PendingStatus::Pending => $pending,
+            PendingStatus::Expired => DecisionResult::expired($pending),
+            default => DecisionResult::alreadyHandled($pending),
+        };
+    }
+
     /** Guarda o `message_id` do preview enviado, para depois editar a mesma mensagem. */
     public function bindMessage(PendingAction $pending, int $messageId): void
     {

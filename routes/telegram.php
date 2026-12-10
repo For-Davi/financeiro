@@ -5,6 +5,8 @@
 use App\Telegram\Commands\AjudaCommand;
 use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
+use App\Telegram\Handlers\PendingActionHandler;
+use App\Telegram\Keyboards\PendingButton;
 use App\Telegram\Middleware\AllowedUsers;
 use SergiX44\Nutgram\Nutgram;
 
@@ -27,8 +29,26 @@ if (config('financeiro.telegram.enable_meuid')) {
     $bot->registerCommand(MeuIdCommand::class);
 }
 
+// Botões de uma proposta: `a:{uuid}:ok|no|ed|all` (PROJETO.md, 4.2). O clique nunca passa por IA:
+// o handler só pergunta ao PendingActionService (autor, papel, prazo, idempotência) e edita a mensagem.
+// Os parâmetros são opcionais na assinatura de propósito: o handler valida e sempre responde ao callback.
+$bot->onCallbackQueryData(
+    PendingButton::ROUTE,
+    fn (Nutgram $bot, ?string $id = null, ?string $action = null) => app(PendingActionHandler::class)->handle($bot, $id, $action),
+)
+    ->where('id', PendingButton::UUID_PATTERN)
+    ->whereIn('action', PendingButton::actions());
+
 // Texto livre ainda não é tratado (o agente de IA chega na Fase 3). Só quem
 // passou pelo porteiro chega aqui; para os demais o middleware já fez o log.
 $bot->fallback(function (Nutgram $bot) {
+    // O fallback também recebe clique de botão que nenhuma rota reconheceu (botão antigo, dados que
+    // o bot não conhece). Isso não é "mensagem livre": só responde ao callback, para o botão parar de girar.
+    if ($bot->callbackQuery() !== null) {
+        $bot->answerCallbackQuery();
+
+        return;
+    }
+
     $bot->sendMessage('Ainda não entendo mensagens livres. Use /ajuda para ver os comandos.');
 });

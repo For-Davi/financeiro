@@ -3,6 +3,7 @@
 /** @var Nutgram $bot */
 
 use App\Telegram\Commands\AjudaCommand;
+use App\Telegram\Commands\DesfazerCommand;
 use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
 use App\Telegram\Dev\DevCommandHandler;
@@ -23,6 +24,10 @@ $bot->middleware(AllowedUsers::class);
 
 $bot->registerCommand(StartCommand::class);
 $bot->registerCommand(AjudaCommand::class);
+
+// /desfazer (F2-09): propõe reverter a última ação confirmada do usuário (preview + ✅/❌, como qualquer
+// alteração). Faz parte do produto: fica fora da chave dos comandos de desenvolvimento.
+$bot->registerCommand(DesfazerCommand::class);
 
 // Desligue com TELEGRAM_ENABLE_MEUID=false quando todos os IDs estiverem no .env.
 // Mesmo desligado aqui, o middleware também deixa de abrir a exceção para estranhos.

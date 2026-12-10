@@ -6,7 +6,10 @@ use App\Domain\Actions\MovementPatch;
 use App\Domain\Actions\NewMovements;
 use App\Domain\Actions\NewReceipt;
 use App\Domain\Actions\ReceiptPatch;
+use App\Domain\Enums\AuditSubject;
 use App\Domain\Enums\EntityKind;
+use App\Domain\Enums\PendingType;
+use App\Domain\Enums\UndoOperation;
 use App\Domain\Proposals\ArchiveEntityProposal;
 use App\Domain\Proposals\CreateEntityProposal;
 use App\Domain\Proposals\CreateMovementsProposal;
@@ -16,13 +19,17 @@ use App\Domain\Proposals\DeleteReceiptsProposal;
 use App\Domain\Proposals\Proposal;
 use App\Domain\Proposals\RenameEntityProposal;
 use App\Domain\Proposals\UnarchiveEntityProposal;
+use App\Domain\Proposals\UndoProposal;
 use App\Domain\Proposals\UpdateMovementsProposal;
 use App\Domain\Proposals\UpdateReceiptsProposal;
+use App\Domain\Services\UndoPlanner;
+use App\Domain\Services\UndoStep;
 use App\Domain\Services\ValidationResult;
 use App\Domain\Support\Money;
 use App\Domain\Support\ParseException;
 use App\Domain\Support\Period;
 use App\Models\Movement;
+use App\Models\PendingAction;
 use App\Models\Receipt;
 use Carbon\CarbonImmutable;
 use LogicException;
@@ -72,6 +79,7 @@ final class PreviewFormatter
             $proposal instanceof RenameEntityProposal => $this->renameEntity($proposal, $names),
             $proposal instanceof ArchiveEntityProposal => $this->archiveEntity($proposal, $names),
             $proposal instanceof UnarchiveEntityProposal => $this->unarchiveEntity($proposal, $names),
+            $proposal instanceof UndoProposal => $this->undo($proposal, $names),
             default => throw new LogicException('Proposta sem preview: '.$proposal::class),
         };
 
@@ -539,6 +547,210 @@ final class PreviewFormatter
                 'Volta a aparecer nas escolhas.',
             ],
         );
+    }
+
+    // -------------------------------------------------------------------- desfazer
+
+    /** Quantas linhas "Vai voltar" o preview lista antes do "… e mais N". */
+    private const MAX_UNDO_CHANGES = 6;
+
+    /**
+     * O preview do `/desfazer` (F2-09): qual ação será desfeita e quando foi confirmada, e uma tabela
+     * com o que acontece em cada linha. Tudo sai do plano do {@see UndoPlanner} (o mesmo que confere o
+     * desfazer na hora de gravar), nunca do texto de ninguém. Plano recusado (ação já desfeita,
+     * linha que mudou…) vem sem tabela: os motivos aparecem no bloco "⛔ Não dá para confirmar".
+     */
+    private function undo(UndoProposal $proposal, PreviewNames $names): PreviewBody
+    {
+        $plan = app(UndoPlanner::class)->plan($proposal);
+
+        $title = '↩️ <b>Desfazer a última ação</b>';
+        $details = $plan->target === null ? [] : [$this->line('Ação', $this->undoTarget($plan->target))];
+
+        if ($plan->steps === []) {
+            return new PreviewBody($title, $details);
+        }
+
+        $reverts = array_values(array_filter($plan->steps, fn (UndoStep $step): bool => $step->operation === UndoOperation::Revert));
+        $this->loadUndoNames($names, $reverts);
+
+        $rows = [];
+        $values = [];
+
+        foreach ($plan->steps as $step) {
+            $rows[] = [
+                'op' => $this->undoOperation($step->operation),
+                'subject' => $this->undoSubject($step->subject),
+                'id' => "#{$step->id}",
+                'detail' => $this->undoDetail($step),
+            ];
+
+            if ($step->subject->usesSoftDeletes() && $step->operation !== UndoOperation::Revert) {
+                $values[] = Money::of((string) ($this->undoShownState($step)['value'] ?? '0'));
+            }
+        }
+
+        $table = PreviewTable::layout([
+            new PreviewColumn('op', 'Fazer', hoist: true),
+            new PreviewColumn('subject', 'Tipo', hoist: true),
+            new PreviewColumn('id', 'ID'),
+            new PreviewColumn('detail', 'Resumo', max: 34),
+        ], $rows);
+
+        $count = $this->plural(count($plan->steps), 'linha', 'linhas');
+        $summary = [$values === [] ? "<b>Linhas:</b> {$count}" : '<b>Total:</b> '.$this->sum($values)->format()." · {$count}"];
+
+        if ($reverts !== []) {
+            $listed = array_slice($reverts, 0, self::MAX_UNDO_CHANGES);
+            $summary = [...$summary, '', '<b>Vai voltar:</b>', ...array_map(fn (UndoStep $step): string => $this->undoChanges($step, $names), $listed)];
+
+            if (count($reverts) > count($listed)) {
+                $summary[] = '• … e mais '.(count($reverts) - count($listed));
+            }
+        }
+
+        return new PreviewBody($title, [...$details, ...$this->hoisted($table)], $table, $summary);
+    }
+
+    /** "Lançamentos gravados · 10/12/2026 14:32": o que a ação alvo fez e quando foi confirmada. */
+    private function undoTarget(PendingAction $target): string
+    {
+        $what = match ($target->type) {
+            PendingType::CreateMovements => 'Lançamentos gravados',
+            PendingType::UpdateMovements => 'Lançamentos alterados',
+            PendingType::DeleteMovements => 'Lançamentos apagados',
+            PendingType::CreateReceipts => 'Recebimentos registrados',
+            PendingType::UpdateReceipts => 'Recebimentos alterados',
+            PendingType::DeleteReceipts => 'Recebimentos apagados',
+            PendingType::CreateEntity => 'Cadastro',
+            PendingType::RenameEntity => 'Renomeação',
+            PendingType::ArchiveEntity => 'Arquivamento',
+            PendingType::UnarchiveEntity => 'Desarquivamento',
+            PendingType::Undo => 'Desfazer',
+        };
+
+        $when = ($target->executed_at ?? $target->created_at)?->format('d/m/Y H:i');
+
+        return $when === null ? $what : "{$what} · {$when}";
+    }
+
+    private function undoOperation(UndoOperation $operation): string
+    {
+        return match ($operation) {
+            UndoOperation::Remove => 'Apagar',
+            UndoOperation::Restore => 'Restaurar',
+            UndoOperation::Revert => 'Voltar',
+            UndoOperation::Archive => 'Arquivar',
+            UndoOperation::Unarchive => 'Desarquivar',
+            UndoOperation::Rename => 'Renomear',
+        };
+    }
+
+    private function undoSubject(AuditSubject $subject): string
+    {
+        return match ($subject) {
+            AuditSubject::Movement => 'Lançamento',
+            AuditSubject::Receipt => 'Recebimento',
+            AuditSubject::Member => 'Devedor',
+            AuditSubject::Origin => 'Origem',
+            AuditSubject::Category => 'Categoria',
+        };
+    }
+
+    /**
+     * O estado da linha que o usuário reconhece no resumo: o que será restaurado (`before`) ou o que
+     * está lá agora (`after`: o que a ação criou ou deixou).
+     *
+     * @return array<string, mixed>
+     */
+    private function undoShownState(UndoStep $step): array
+    {
+        return ($step->operation === UndoOperation::Restore ? $step->before : $step->after) ?? [];
+    }
+
+    /** A célula "Resumo" (texto puro: o escape é de quem monta a mensagem). */
+    private function undoDetail(UndoStep $step): string
+    {
+        if ($step->subject->usesSoftDeletes()) {
+            $state = $this->undoShownState($step);
+            $period = (string) ($state['period'] ?? '');
+            $period = Period::tryParse($period)?->label() ?? ($period === '' ? '—' : $period);
+            $value = isset($state['value']) ? Money::of((string) $state['value'])->format() : '—';
+
+            return $step->subject === AuditSubject::Movement
+                ? ($state['installment'] ?? '—').' · '.$period.' · '.$value
+                : $period.' · '.$value;
+        }
+
+        $name = $this->clean((string) ($step->current?->name ?? $step->after['name'] ?? $step->before['name'] ?? '')) ?? "#{$step->id}";
+
+        return $step->operation === UndoOperation::Rename
+            ? $name.' → '.($this->clean((string) ($step->before['name'] ?? '')) ?? '—')
+            : $name;
+    }
+
+    /** @param  list<UndoStep>  $reverts */
+    private function loadUndoNames(PreviewNames $names, array $reverts): void
+    {
+        $ids = ['member_id' => [], 'origin_id' => [], 'category_id' => []];
+
+        foreach ($reverts as $step) {
+            foreach ([$step->before, $step->after] as $state) {
+                foreach (array_keys($ids) as $field) {
+                    $ids[$field][] = isset($state[$field]) ? (int) $state[$field] : null;
+                }
+            }
+        }
+
+        $names->load(EntityKind::Member, ...$ids['member_id']);
+        $names->load(EntityKind::Origin, ...$ids['origin_id']);
+        $names->load(EntityKind::Category, ...$ids['category_id']);
+    }
+
+    /** `• #12 · Valor R$ 80,00 → R$ 100,00 · Período 03/2027 → 02/2027`: o que muda ao voltar a linha. */
+    private function undoChanges(UndoStep $step, PreviewNames $names): string
+    {
+        $labels = $step->subject === AuditSubject::Movement
+            ? ['value' => 'Valor', 'date_buy' => 'Data da compra', 'period' => 'Período', 'member_id' => 'Devedor', 'origin_id' => 'Origem', 'category_id' => 'Categoria', 'description' => 'Descrição']
+            : ['value' => 'Valor', 'date_receipt' => 'Recebido em', 'period' => 'Período', 'member_id' => 'Devedor', 'description' => 'Descrição'];
+
+        $parts = ["#{$step->id}"];
+
+        foreach ($labels as $field => $label) {
+            $now = $step->after[$field] ?? null;
+            $back = $step->before[$field] ?? null;
+
+            if ($now === $back) {
+                continue;
+            }
+
+            $parts[] = PreviewText::escape($label).' '
+                .PreviewText::html($this->undoFieldValue($field, $now, $names), self::VALUE_LENGTH, self::VALUE_HTML).' → '
+                .PreviewText::html($this->undoFieldValue($field, $back, $names), self::VALUE_LENGTH, self::VALUE_HTML);
+        }
+
+        return '• '.implode(' · ', $parts);
+    }
+
+    private function undoFieldValue(string $field, mixed $value, PreviewNames $names): string
+    {
+        if ($value === null) {
+            return match ($field) {
+                'origin_id', 'category_id' => '(nenhuma)',
+                'description' => '(vazia)',
+                default => '—',
+            };
+        }
+
+        return match ($field) {
+            'value' => Money::of((string) $value)->format(),
+            'date_buy', 'date_receipt' => CarbonImmutable::parse((string) $value)->format('d/m/Y'),
+            'period' => Period::tryParse((string) $value)?->label() ?? (string) $value,
+            'member_id' => (string) $names->label(EntityKind::Member, (int) $value),
+            'origin_id' => (string) $names->label(EntityKind::Origin, (int) $value),
+            'category_id' => (string) $names->label(EntityKind::Category, (int) $value),
+            default => '"'.(string) $this->clean((string) $value).'"',
+        };
     }
 
     // ------------------------------------------------------------ erros e alertas

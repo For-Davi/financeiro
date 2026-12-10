@@ -17,6 +17,7 @@ class AjudaCommand extends Command
             'Comandos disponíveis:',
             '/start - inicia o bot',
             '/ajuda - mostra esta mensagem',
+            '/desfazer - desfaz a última ação confirmada',
         ];
 
         if (config('financeiro.telegram.enable_meuid')) {

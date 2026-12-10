@@ -12,4 +12,15 @@ enum OriginKind: string
     case Bank = 'bank';
     case Batch = 'batch';
     case Other = 'other';
+
+    /** Como o usuário chama, para mensagens em português ("Tipo: cartão"). */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Card => 'cartão',
+            self::Bank => 'banco',
+            self::Batch => 'lote',
+            self::Other => 'outro',
+        };
+    }
 }

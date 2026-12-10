@@ -3,10 +3,12 @@
 namespace App\Telegram\Middleware;
 
 use App\Domain\Enums\Role;
+use App\Models\TelegramUser;
 use App\Telegram\Commands\MeuIdCommand;
 use Illuminate\Support\Facades\Log;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Properties\ChatType;
+use Throwable;
 
 /**
  * Porteiro do bot (PROJETO.md, seções 4.1 e 9). É middleware global: roda antes
@@ -16,6 +18,7 @@ use SergiX44\Nutgram\Telegram\Properties\ChatType;
  *  2. Só quem está na allowlist, comparando from.id (nunca o username).
  *  3. Quem não está: silêncio total (não revela que o bot existe) + log,
  *     sem gravar o texto da mensagem.
+ *  4. Quem está: o perfil é registrado/atualizado em telegram_users (só autorizados).
  *
  * Única exceção: o texto exato "/meuid", com TELEGRAM_ENABLE_MEUID=true. Quem
  * não está autorizado recebe só o próprio ID e a cadeia de handlers termina
@@ -31,7 +34,11 @@ class AllowedUsers
             return;
         }
 
-        if (Role::forTelegramId($bot->userId()) !== null) {
+        $id = $bot->userId();
+        $role = Role::forTelegramId($id);
+
+        if ($id !== null && $role !== null) {
+            $this->registerProfile($bot, $id, $role);
             $next($bot);
 
             return;
@@ -44,6 +51,30 @@ class AllowedUsers
         }
 
         $this->deny($bot, 'fora_da_allowlist');
+    }
+
+    /**
+     * Mantém o espelho em telegram_users (perfil, papel, last_seen_at) só de quem já foi
+     * autorizado pelo .env: estranhos nunca viram registro. É só anotação, então uma falha
+     * aqui (ex.: banco fora do ar) é reportada, mas não impede a resposta nem derruba o
+     * polling: uma exceção sem tratador encerraria o nutgram:run.
+     */
+    private function registerProfile(Nutgram $bot, int $id, Role $role): void
+    {
+        try {
+            // `??` em vez de acesso direto: propriedade tipada não inicializada lança Error.
+            $user = $bot->user();
+            $nome = trim(($user?->first_name ?? '').' '.($user?->last_name ?? ''));
+
+            TelegramUser::registerSeen(
+                $id,
+                $role,
+                $nome !== '' ? mb_substr($nome, 0, 255) : null,
+                $user?->username ?? null,
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 
     private function isMeuIdRequest(Nutgram $bot): bool

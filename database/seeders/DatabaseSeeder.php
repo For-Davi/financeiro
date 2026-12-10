@@ -12,8 +12,10 @@ class DatabaseSeeder extends Seeder
     /**
      * Seed the application's database.
      *
-     * Sem usuários web: o acesso é por telegram_users. Os dados fictícios de
-     * desenvolvimento entram na F1-03.
+     * Sem usuários web: o acesso é por telegram_users. De propósito não semeia nada:
+     * o banco `financeiro` recebe os dados reais do legado (F1-06). Os dados fictícios de
+     * demonstração ficam à parte e só rodam se pedidos:
+     * `php artisan db:seed --class=DemoSeeder` (ver a trava em DemoSeeder).
      */
     public function run(): void
     {

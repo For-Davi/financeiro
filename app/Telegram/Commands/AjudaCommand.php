@@ -27,6 +27,8 @@ class AjudaCommand extends Command
         if (config('financeiro.telegram.enable_dev_commands')) {
             $linhas[] = '/lancar - (teste) propõe um lançamento. Ex.: /lancar 10 beatriz nubank 2027-01';
             $linhas[] = '/receber - (teste) propõe um recebimento. Ex.: /receber 300 beatriz 2026-12';
+            $linhas[] = '/editar - (teste) propõe alterar lançamentos ou recebimentos pelo ID. Ex.: /editar 12 valor 120';
+            $linhas[] = '/apagar - (teste) propõe apagar lançamentos ou recebimentos pelo ID. Ex.: /apagar 12 13';
         }
 
         $linhas[] = '';

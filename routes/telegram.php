@@ -61,6 +61,16 @@ if (config('financeiro.telegram.enable_dev_commands')) {
         'receber{args}',
         fn (Nutgram $bot, ?string $args = null) => app(DevCommandHandler::class)->receber($bot, $args),
     )->where('args', $argumentos);
+
+    $bot->onCommand(
+        'editar{args}',
+        fn (Nutgram $bot, ?string $args = null) => app(DevCommandHandler::class)->editar($bot, $args),
+    )->where('args', $argumentos);
+
+    $bot->onCommand(
+        'apagar{args}',
+        fn (Nutgram $bot, ?string $args = null) => app(DevCommandHandler::class)->apagar($bot, $args),
+    )->where('args', $argumentos);
 }
 
 // Texto livre ainda não é tratado (o agente de IA chega na Fase 3). Só quem

@@ -18,8 +18,8 @@ use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use Throwable;
 
 /**
- * Comandos de desenvolvimento (F2-08): `/lancar` e `/receber`. Exercitam, **sem IA**, o caminho
- * inteiro de uma alteração: pedido → proposta → validação → pendência → preview com botões → ✅/❌.
+ * Comandos de desenvolvimento (F2-08): `/lancar`, `/receber`, `/editar` e `/apagar`. Exercitam, **sem IA**,
+ * o caminho inteiro de uma alteração: pedido → proposta → validação → pendência → preview com botões → ✅/❌.
  * São os mesmos serviços que o agente de IA usará na Fase 3; só a entrada muda.
  *
  * Só ficam ligados com `TELEGRAM_ENABLE_DEV_COMMANDS=true` (ver `routes/telegram.php`) e são
@@ -42,8 +42,22 @@ final class DevCommandHandler
         ."Ex.: /receber 300 beatriz 2026-12\n"
         .'Nome com espaço vai entre aspas. A data do recebimento é hoje.';
 
+    public const EDITAR_USAGE = "Uso: /editar ID [ID ...] CAMPO VALOR [CAMPO VALOR ...]\n"
+        ."Ex.: /editar 12 valor 120 origem nubank\n"
+        ."Ex.: /editar 12 13 14 deslocar +1\n"
+        ."Ex.: /editar recebimento 7 data 2026-12-01\n"
+        ."Lançamento: valor (por parcela), data, competencia, deslocar (meses), devedor, origem, categoria, descricao.\n"
+        ."Recebimento: valor, data, competencia, devedor, descricao.\n"
+        .'Para tirar origem, categoria ou descrição, use "-". Nome com espaço vai entre aspas. O ID (#id) aparece na tabela do /desfazer.';
+
+    public const APAGAR_USAGE = "Uso: /apagar ID [ID ...]\n"
+        ."Ex.: /apagar 12 13 14\n"
+        ."Ex.: /apagar recebimento 7\n"
+        .'O ID (#id) aparece na tabela do /desfazer. Sem a palavra recebimento, são lançamentos.';
+
     public function __construct(
         private readonly DevProposalBuilder $builder,
+        private readonly DevChangeProposalBuilder $changes,
         private readonly PendingActionService $service,
         private readonly PreviewSender $sender,
         private readonly PreviewFormatter $formatter,
@@ -57,6 +71,16 @@ final class DevCommandHandler
     public function receber(Nutgram $bot, ?string $args): void
     {
         $this->run($bot, $args, self::RECEBER_USAGE, fn (array $list): Proposal => $this->builder->receber($list));
+    }
+
+    public function editar(Nutgram $bot, ?string $args): void
+    {
+        $this->run($bot, $args, self::EDITAR_USAGE, fn (array $list): Proposal => $this->changes->editar($list));
+    }
+
+    public function apagar(Nutgram $bot, ?string $args): void
+    {
+        $this->run($bot, $args, self::APAGAR_USAGE, fn (array $list): Proposal => $this->changes->apagar($list));
     }
 
     /** @param  Closure(list<string>): Proposal  $build */

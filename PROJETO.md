@@ -472,8 +472,12 @@ FINANCEIRO_HIGH_VALUE=50000
   - Resultado (2026-12-10): `git init -b dev`; remoto `origin` = `git@github.com:For-Davi/financeiro.git` (**repositório público**). SSH: o `Host github.com` do `~/.ssh/config` já usa a chave `id_rsa_004`; `ssh -T git@github.com` respondeu `Hi For-Davi!`, então nada precisou ser trocado. `.env.example` completo (seção 12, adaptado) e `.gitignore` reforçado: `.env.*` (menos o `.env.example`), `*.sql`, `*.sql.gz`, `/storage/backups/`, `/storage/app/reports/`.
   - ⚠️ **Repositório público:** nunca versionar nomes reais de devedores, valores reais, dump do legado, backups ou relatórios gerados (`PROJETO.md`, testes, fixtures e seeders usam só nomes fictícios). Os exemplos do `PROJETO.md` foram anonimizados antes do primeiro commit.
   - ℹ️ O `.gitignore` **global** do usuário ignora `CLAUDE.md` e `.claude/` (incluindo `.claude/commands/continuar.md`): não vão para o repositório. O `AGENTS.md` leva o mesmo ponteiro para este arquivo. O hook `commit-msg` do template (`~/.git-templates`) só remove trailers de coautoria/atribuição automática da mensagem.
-- [ ] **F0-06 Criar o bot no @BotFather.** Guardar o token no `.env`. Descobrir seu ID (via `/meuid` na F0-08 ou @userinfobot) e preencher `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS`.
+- [x] **F0-06 Criar o bot no @BotFather.** Guardar o token no `.env`. Descobrir seu ID (via `/meuid` na F0-08 ou @userinfobot) e preencher `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS`.
+  - Resultado (2026-12-10): bot criado no @BotFather com `/setjoingroups` → Disable (`getMe` confirma `can_join_groups: false`). Token validado (`getMe` → `ok:true`) e gravado **só no `.env`**, por prompt oculto no terminal do usuário (nunca passou pelo chat). O ID numérico do usuário veio do `getUpdates` da própria API (sem bot de terceiros) e foi gravado em `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS`; `php artisan config:show financeiro.telegram` lê as duas listas como `int[]`.
+  - ⚠️ Repositório público: token, ID e username do bot ficam **somente** no `.env` (ignorado pelo git); não escrevê-los no `PROJETO.md`, em testes ou fixtures. `TELEGRAM_ALLOWED_PHONES` segue vazio (verificação por telefone é opcional) e `TELEGRAM_ENABLE_MEUID=true` até a F0-08.
+  - Mensagens antigas ("oi") ficam pendentes na API do Telegram por até 24 h e serão entregues ao primeiro `nutgram:run`: inofensivo, mas esperado.
 - [ ] **F0-07 Instalar `nutgram/laravel`.** Publicar config, registrar handlers, rodar `nutgram:run`. Confirmar a convenção de rotas (`routes/telegram.php`) e os nomes das variáveis `.env`.
+  - Já confirmado na F0-06 (doc do `nutgram/laravel`): o token é `TELEGRAM_TOKEN` (`config/nutgram.php` → `env('TELEGRAM_TOKEN')`); `nutgram:run` faz polling; `safe_mode` liga sozinho com `APP_ENV=production` e, no webhook, usa `md5(config('app.key'))` como secret — então `TELEGRAM_WEBHOOK_SECRET` do `.env.example` provavelmente **não é necessária** (rever aqui e na F5-05).
 - [ ] **F0-08 Middleware `AllowedUsers` + `/start`, `/ajuda`, `/meuid`.** Regras da seção 9 (inclui a exceção do `/meuid` e a flag que a desliga).
 - [ ] **F0-09 Testes da allowlist** com os utilitários de teste do Nutgram: ID permitido responde; ID fora da lista não recebe nada; grupo é ignorado.
 
@@ -576,7 +580,7 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 |---|---|---|
 | Valores reais de `origins.payday` | converter para 1–31; inválidos vão ao relatório | F1-05 |
 | Parcelas antigas sem `group_id` | deixar avulsas e listar no relatório | F1-07 |
-| Haverá outras pessoas no bot? | só admins escrevem | F0-06 |
+| ~~Haverá outras pessoas no bot?~~ | **decidido:** só o usuário (admin), sem viewers por enquanto; liberar leitura depois = incluir o ID em `TELEGRAM_ALLOWED_IDS` | F0-06 ✔ |
 | ~~Versão do Laravel~~ | **decidido: Laravel 13** (PHP 8.3.33 atende) | F0-01 ✔ |
 | ~~`CLAUDE.md`/`AGENTS.md` do skeleton pedem instalar Laravel Boost~~ | **decidido:** não instalar; os dois arquivos agora apontam para o `PROJETO.md` | 2026-12-10 ✔ |
 | `laravel/ai` vs SDK oficial da Anthropic | começar com `laravel/ai` | F3-01 |
@@ -606,4 +610,7 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-10 | F0-04 (decisão) | `config/financeiro.php` guarda as listas brutas `allowed_ids` e `admin_ids`; **quem decide se admin precisa estar também na allowlist é o middleware (F0-08)** — sugerido tratar admin como implicitamente permitido, para um admin fora da lista não ficar mudo. Token do bot e secret do webhook ficam na config do Nutgram (F0-07). |
 | 2026-12-10 | F0-05 | Concluída. `git init -b dev`, remoto `origin` = `For-Davi/financeiro` via SSH (chave `id_rsa_004` já era a da conta For-Davi; `~/.ssh/config` não foi alterado). `.env.example` completo e `.gitignore` reforçado. |
 | 2026-12-10 | F0-05 (decisão) | Repositório **público** → nomes dos exemplos do `PROJETO.md` trocados por fictícios (Fulano e Beatriz; Maria e Ana mantidas, são genéricas). Regra daqui em diante: nada de nomes/valores reais de devedores, dump, backup ou relatório no git. |
+| 2026-12-10 | F0-05 (publicação) | Primeiro commit `241a779` (57 arquivos, sem `.env`) publicado em `origin/dev` (`For-Davi/financeiro`, público); `dev` acompanha `origin/dev`. Conferido antes do commit: só o `.env.example` é versionado e nenhum nome real restou nos arquivos preparados. |
+| 2026-12-10 | F0-06 | Concluída. Bot criado, entrada em grupos desativada, token validado e guardado só no `.env`; ID do usuário descoberto via `getUpdates` e gravado como admin e allowlist. Detalhes sensíveis (token, ID, username) deliberadamente fora deste arquivo por o repositório ser público. |
+| 2026-12-10 | F0-06 (decisão) | Só o usuário é admin; sem viewers por enquanto (padrão da seção 16). |
 | | | |

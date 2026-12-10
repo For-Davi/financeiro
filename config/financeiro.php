@@ -62,6 +62,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Importação do legado
+    |--------------------------------------------------------------------------
+    |
+    | Pasta do relatório de suspeitos do legacy:import. O relatório leva dados
+    | REAIS (nomes, valores, descrições): fica em storage/backups, ignorada pelo
+    | git. Nunca aponte para uma pasta versionada.
+    |
+    */
+
+    'legacy' => [
+        'report_dir' => storage_path('backups'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Regras de negócio e limites (PROJETO.md, seções 4.2 e 7.1)
     |--------------------------------------------------------------------------
     */

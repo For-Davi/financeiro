@@ -4,12 +4,14 @@ namespace App\Ai;
 
 use App\Ai\Tools\AgentTool;
 use App\Ai\Tools\Support\ProposalSession;
+use App\Ai\Tools\Support\ReportOutbox;
 
 /**
- * As tools de **uma mensagem** e a {@see ProposalSession} que as oito de escrita repartem: o que
- * {@see ToolRegistry::forMessage()} devolve. O agente recebe {@see self::$tools}; o `AgentHandler` (F3-06) guarda
- * {@see self::$session} para, depois da execução, enviar ou editar o preview de cada proposta que as tools
- * criaram. Nada daqui vive além da mensagem.
+ * As tools de **uma mensagem**, a {@see ProposalSession} que as oito de escrita repartem e a {@see ReportOutbox} do
+ * `generate_report`: o que {@see ToolRegistry::forMessage()} devolve. O agente recebe {@see self::$tools}; o
+ * `AgentHandler` (F3-06) guarda {@see self::$session} para, depois da execução, enviar ou editar o preview de cada
+ * proposta que as tools criaram, e {@see self::$outbox} para gerar e enviar os relatórios pedidos (F4-02). Nada daqui
+ * vive além da mensagem.
  */
 final class MessageTools
 {
@@ -19,6 +21,7 @@ final class MessageTools
     public function __construct(
         public readonly array $tools,
         public readonly ProposalSession $session,
+        public readonly ReportOutbox $outbox,
     ) {}
 
     /**

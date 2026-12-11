@@ -24,9 +24,9 @@ use Tests\Feature\Domain\Concerns\MakesPendingActions;
 use Tests\TestCase;
 
 /**
- * Registro de tools por papel (F3-05): o viewer **não recebe** as tools de escrita, o admin recebe as 14 da seção 8
- * (menos `generate_report`, da F4-02), e cada mensagem ganha tools e sessão de proposta novas. O que sai para a
- * API é conferido com o cliente HTTP falso (nada de chamada real). Só nomes fictícios.
+ * Registro de tools por papel (F3-05): o viewer **não recebe** as tools de escrita (recebe as 7 de leitura, com o
+ * `generate_report` da F4-02), o admin recebe as 15 da seção 8, e cada mensagem ganha tools, sessão de proposta e caixa de
+ * relatórios novas. O que sai para a API é conferido com o cliente HTTP falso (nada de chamada real). Só nomes fictícios.
  */
 class ToolRegistryTest extends TestCase
 {
@@ -35,6 +35,9 @@ class ToolRegistryTest extends TestCase
 
     /** As seis de leitura, na ordem da seção 8.2 (a ordem faz parte do prefixo cacheado). */
     private const LEITURA = ['find_entities', 'query_movements', 'aggregate', 'get_balance', 'list_installments', 'query_receipts'];
+
+    /** O relatório (seção 8.2, F4-02): lê e pede o arquivo; todo papel o recebe, logo depois das de leitura. */
+    private const RELATORIO = ['generate_report'];
 
     /** As oito de proposta, na ordem da seção 8.3. */
     private const ESCRITA = [
@@ -70,17 +73,17 @@ class ToolRegistryTest extends TestCase
     // Quem recebe o quê
     // ---------------------------------------------------------------------------------------------
 
-    public function test_o_admin_recebe_as_14_tools_da_secao_8_na_ordem(): void
+    public function test_o_admin_recebe_as_15_tools_da_secao_8_na_ordem(): void
     {
-        $this->assertSame([...self::LEITURA, ...self::ESCRITA], $this->mensagem(Role::Admin)->names());
-        $this->assertCount(14, $this->mensagem(Role::Admin)->tools);
+        $this->assertSame([...self::LEITURA, ...self::RELATORIO, ...self::ESCRITA], $this->mensagem(Role::Admin)->names());
+        $this->assertCount(15, $this->mensagem(Role::Admin)->tools);
     }
 
-    public function test_o_viewer_recebe_so_as_seis_de_leitura(): void
+    public function test_o_viewer_recebe_so_as_de_leitura_e_o_relatorio(): void
     {
         $nomes = $this->mensagem(Role::Viewer)->names();
 
-        $this->assertSame(self::LEITURA, $nomes);
+        $this->assertSame([...self::LEITURA, ...self::RELATORIO], $nomes);
 
         foreach ($nomes as $nome) {
             $this->assertStringStartsNotWith('propose_', $nome);
@@ -93,11 +96,11 @@ class ToolRegistryTest extends TestCase
         // A linha de `telegram_users` diz "admin", mas quem manda é o papel que o middleware resolveu pelo `.env`.
         $this->assertSame(Role::Admin, $this->autor->role);
 
-        $this->assertSame(self::LEITURA, $this->mensagem(Role::Viewer, $this->autor)->names());
+        $this->assertSame([...self::LEITURA, ...self::RELATORIO], $this->mensagem(Role::Viewer, $this->autor)->names());
 
-        // E o contrário: linha de viewer, `.env` diz admin → recebe as 14.
+        // E o contrário: linha de viewer, `.env` diz admin → recebe as 15.
         $viewerNoBanco = TelegramUser::factory()->viewer()->create();
-        $this->assertCount(14, $this->mensagem(Role::Admin, $viewerNoBanco)->tools);
+        $this->assertCount(15, $this->mensagem(Role::Admin, $viewerNoBanco)->tools);
     }
 
     public function test_so_os_nomes_do_registro_existem_e_nao_se_repetem(): void
@@ -106,7 +109,7 @@ class ToolRegistryTest extends TestCase
         $nomes = array_map(static fn (AgentTool $t): string => $t->name(), $tools);
 
         $this->assertSame($nomes, array_values(array_unique($nomes)), 'dois nomes iguais para o modelo');
-        $this->assertCount(count(ToolRegistry::READ_TOOLS) + count(ToolRegistry::WRITE_TOOLS), $tools);
+        $this->assertCount(count(ToolRegistry::READ_TOOLS) + count(ToolRegistry::REPORT_TOOLS) + count(ToolRegistry::WRITE_TOOLS), $tools);
 
         foreach ($nomes as $nome) {
             $this->assertMatchesRegularExpression('/^[a-z][a-z_]*$/', $nome, 'o nome da tool é snake_case');
@@ -122,10 +125,34 @@ class ToolRegistryTest extends TestCase
         }
     }
 
-    public function test_generate_report_ainda_nao_esta_no_registro(): void
+    public function test_generate_report_esta_no_registro_dos_dois_papeis_e_o_prompt_o_explica(): void
     {
-        // Entra com a F4-02. Se entrar antes, o prompt (que diz que relatório em PDF/CSV não existe) fica errado.
-        $this->assertNotContains('generate_report', $this->mensagem(Role::Admin)->names());
+        // O prompt dizia que relatório em PDF/CSV não existia (F3-05). Com a F4-02 isso virou o contrário, e as duas frases travam.
+        $this->assertContains('generate_report', $this->mensagem(Role::Admin)->names());
+        $this->assertContains('generate_report', $this->mensagem(Role::Viewer)->names());
+
+        $prompt = $this->app->make(AgentContextBuilder::class)->system();
+
+        $this->assertStringNotContainsString('Relatórios em PDF ou CSV ainda não existem', $prompt);
+        $this->assertStringContainsString('o sistema envia o arquivo ao chat logo depois da sua resposta', $prompt);
+        $this->assertStringContainsString('não diga que já foi enviado', $prompt);
+    }
+
+    public function test_cada_mensagem_ganha_uma_caixa_de_relatorios_nova_e_a_tool_usa_a_da_sua_mensagem(): void
+    {
+        $beatriz = Member::factory()->create(['name' => 'Beatriz']);
+        Movement::factory()->create(['member_id' => $beatriz->id, 'origin_id' => null, 'category_id' => null, 'period' => '2027-01', 'value' => '10.00']);
+
+        $a = $this->mensagem(Role::Admin, chat: 111);
+        $b = $this->mensagem(Role::Admin, chat: 222);
+
+        $this->assertNotSame($a->outbox, $b->outbox);
+
+        $resposta = $this->chamar($a, 'generate_report', ['member' => 'Beatriz']);
+
+        $this->assertTrue($resposta['gerado'], json_encode($resposta, JSON_UNESCAPED_UNICODE));
+        $this->assertCount(1, $a->outbox->requested());
+        $this->assertSame([], $b->outbox->requested(), 'o relatório de uma mensagem não vaza para a outra');
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -186,7 +213,7 @@ class ToolRegistryTest extends TestCase
     // O que o SDK manda para a API e o que o viewer não consegue
     // ---------------------------------------------------------------------------------------------
 
-    public function test_o_corpo_do_admin_leva_as_14_tools_com_o_cache_na_ultima(): void
+    public function test_o_corpo_do_admin_leva_as_15_tools_com_o_cache_na_ultima(): void
     {
         $this->falsearTexto('Oi.');
 
@@ -194,7 +221,7 @@ class ToolRegistryTest extends TestCase
 
         $corpo = $this->corpo(0);
 
-        $this->assertSame([...self::LEITURA, ...self::ESCRITA], array_column($corpo['tools'], 'name'));
+        $this->assertSame([...self::LEITURA, ...self::RELATORIO, ...self::ESCRITA], array_column($corpo['tools'], 'name'));
         $this->assertSame(['type' => 'ephemeral'], $corpo['tools'][array_key_last($corpo['tools'])]['cache_control']);
         $this->assertSame('revise_proposal', $corpo['tools'][array_key_last($corpo['tools'])]['name']);
         $this->assertSame(['type' => 'auto'], $corpo['tool_choice']);
@@ -208,8 +235,9 @@ class ToolRegistryTest extends TestCase
 
         $corpo = $this->corpo(0);
 
-        $this->assertSame(self::LEITURA, array_column($corpo['tools'], 'name'));
+        $this->assertSame([...self::LEITURA, ...self::RELATORIO], array_column($corpo['tools'], 'name'));
         $this->assertSame(['type' => 'ephemeral'], $corpo['tools'][array_key_last($corpo['tools'])]['cache_control']);
+        $this->assertSame('generate_report', $corpo['tools'][array_key_last($corpo['tools'])]['name']);
         $this->assertStringNotContainsString('propose_', json_encode($corpo['tools']));
         $this->assertStringNotContainsString('revise_proposal', json_encode($corpo['tools']));
     }

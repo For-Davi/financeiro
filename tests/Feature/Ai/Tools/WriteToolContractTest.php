@@ -62,6 +62,12 @@ class WriteToolContractTest extends TestCase
         ];
     }
 
+    /** @return array<string, array{0: string}> só o nome de cada ferramenta (o teste do prompt não usa o resto) */
+    public static function nomes(): array
+    {
+        return array_map(fn (array $ferramenta): array => [$ferramenta[0]], self::ferramentas());
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -122,7 +128,7 @@ class WriteToolContractTest extends TestCase
         $this->assertSame([], $this->semDescricao($schema['properties']), 'todo campo precisa de descrição');
     }
 
-    #[DataProvider('ferramentas')]
+    #[DataProvider('nomes')]
     public function test_o_prompt_de_sistema_cita_a_ferramenta(string $nome): void
     {
         $prompt = (string) file_get_contents(app_path('Ai/prompts/system.md'));

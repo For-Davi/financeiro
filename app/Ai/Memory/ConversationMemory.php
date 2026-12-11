@@ -34,6 +34,9 @@ final class ConversationMemory
     /** O que fica como resposta quando o modelo só criou uma proposta e não escreveu nada (o preview é que respondeu). */
     public const PROPOSAL_NOTE = 'Preparei a proposta para você conferir.';
 
+    /** O mesmo, quando o modelo só pediu um relatório e o arquivo é que respondeu (F4-02). */
+    public const REPORT_NOTE = 'Gerei o relatório e enviei o arquivo.';
+
     /**
      * Os turnos da janela, do mais antigo ao mais novo, como mensagens para o agente (`user`, `assistant`, `user`…).
      *

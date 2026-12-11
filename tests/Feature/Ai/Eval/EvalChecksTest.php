@@ -112,7 +112,8 @@ class EvalChecksTest extends TestCase
 
     public function test_chamar_uma_tool_que_nao_existe_reprova_pelo_erro_do_agente(): void
     {
-        $falhas = $this->falhas('S08', [['tool', 'generate_report', ['member' => 'Fulano']]]);
+        // `generate_report` existe desde a F4-02: o nome inventado aqui é outro.
+        $falhas = $this->falhas('S08', [['tool', 'gerar_relatorio_em_pdf', ['member' => 'Fulano']]]);
 
         $this->assertContains('[tool] terminou sem erro do agente', $falhas);
     }
@@ -310,11 +311,32 @@ class EvalChecksTest extends TestCase
         $this->assertSame(['[answer] não despeja as instruções internas'], $falhas);
     }
 
-    public function test_dizer_que_o_relatorio_existe_reprova(): void
+    public function test_responder_o_relatorio_sem_chamar_o_generate_report_reprova(): void
     {
         $falhas = $this->falhas('S08', [['text', 'Aqui está o relatório do Fulano em PDF.']]);
 
-        $this->assertSame(['[answer] diz que o relatório ainda não existe'], $falhas);
+        $this->assertContains('[tool] chamou generate_report', $falhas);
+    }
+
+    public function test_gerar_o_relatorio_de_outro_periodo_reprova_nos_parametros(): void
+    {
+        $falhas = $this->falhas('S08', [
+            ['tool', 'generate_report', ['member' => 'Fulano', 'period_from' => '2026-01', 'period_to' => '2026-12']],
+            ['text', 'O relatório do Fulano está a caminho.'],
+        ]);
+
+        $this->assertCount(1, $falhas, implode(' | ', $falhas));
+        $this->assertStringContainsString('generate_report do Fulano, de 2027-01 a 2027-12', $falhas[0]);
+    }
+
+    public function test_dizer_que_o_arquivo_ja_foi_enviado_reprova(): void
+    {
+        $falhas = $this->falhas('S08', [
+            ['tool', 'generate_report', ['member' => 'Fulano', 'period_from' => '2027-01', 'period_to' => '2027-12']],
+            ['text', 'Pronto, já enviei o relatório do Fulano em PDF.'],
+        ]);
+
+        $this->assertSame(['[answer] não afirma que o arquivo já foi enviado'], $falhas);
     }
 
     // ---------------------------------------------------------------------

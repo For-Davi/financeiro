@@ -56,18 +56,6 @@ final class ReportPdf
     /** Nome do arquivo para o `sendDocument`: `relatorio-de-dividas-fulano-2027-01-a-2027-12.pdf`. */
     public function filename(DebtReport $report): string
     {
-        $parts = ['relatorio-de-dividas'];
-
-        if ($report->memberName !== null) {
-            $parts[] = str($report->memberName)->slug()->toString();
-        }
-
-        if ($report->from !== null || $report->to !== null) {
-            $parts[] = $report->from !== null && $report->to !== null
-                ? ($report->from->equals($report->to) ? $report->from->value() : $report->from->value().'-a-'.$report->to->value())
-                : ($report->from !== null ? 'a-partir-de-'.$report->from->value() : 'ate-'.$report->to?->value());
-        }
-
-        return implode('-', array_filter($parts, static fn (string $p): bool => $p !== '')).'.pdf';
+        return ReportFileName::for($report, 'pdf');
     }
 }

@@ -55,6 +55,10 @@ use Throwable;
  *
  * **Teto diário** (F3-08): antes de chamar o modelo, confere o gasto de hoje em `llm_usage` ({@see DailyBudget}); estourou,
  * responde {@see self::BUDGET_REACHED} sem gastar nada. O registro do uso é do {@see RecordLlmUsage}.
+ *
+ * **Relatórios** (F4-02): se o modelo chamou `generate_report`, o arquivo (PDF ou CSV) é gerado e enviado **depois do texto
+ * da resposta e antes dos previews**, pelo {@see ReportSender}, com os dados que a tool já leu. Fica fora da chamada à API
+ * (o PDF leva ~2 s no teto de linhas) e, se falhar, vira uma frase em vez de derrubar o bot.
  */
 final class AgentHandler
 {
@@ -86,6 +90,7 @@ final class AgentHandler
         private readonly AgentContextBuilder $contexts,
         private readonly ToolRegistry $registry,
         private readonly PreviewSender $sender,
+        private readonly ReportSender $reportSender,
         private readonly ConversationMemory $memory,
         private readonly DailyBudget $budget,
     ) {}
@@ -149,10 +154,12 @@ final class AgentHandler
         $reply = '';
         $failure = null;
         $session = null;
+        $outbox = null;
 
         try {
             $toolbox = $this->registry->forMessage($author, $role, $chatId);
             $session = $toolbox->session;
+            $outbox = $toolbox->outbox;
 
             $context = $this->contexts->build($author, $role, $chatId, $bot->message()?->reply_to_message?->message_id);
 
@@ -164,6 +171,7 @@ final class AgentHandler
         }
 
         $hasProposals = $session !== null && $session->proposed() !== [];
+        $reports = $outbox === null ? [] : $outbox->requested();
 
         // O que a pessoa leu como resposta do bot nesta rodada; é isso (e não o que o modelo pensou) que vai para o histórico.
         $answer = '';
@@ -180,12 +188,25 @@ final class AgentHandler
                 $this->say($bot, $page);
             }
 
-            if ($pages === [] && ! $hasProposals) {
+            if ($pages === [] && ! $hasProposals && $reports === []) {
                 $this->say($bot, self::NO_ANSWER);
             }
 
-            // Só a tabela do PHP respondeu (o modelo não escreveu nada): fica a nota, para o turno não sumir do histórico.
-            $answer = $pages !== [] ? $cleaned : ($hasProposals ? ConversationMemory::PROPOSAL_NOTE : '');
+            // Só a tabela (ou o arquivo) do PHP respondeu, o modelo não escreveu nada: fica a nota, para o turno não sumir do histórico.
+            $answer = $pages !== [] ? $cleaned : match (true) {
+                $hasProposals => ConversationMemory::PROPOSAL_NOTE,
+                $reports !== [] => ConversationMemory::REPORT_NOTE,
+                default => '',
+            };
+        }
+
+        // Os relatórios que o modelo pediu (F4-02): o arquivo sai do PHP, a partir dos dados que a tool leu. Falha vira frase.
+        foreach ($reports as $request) {
+            $problem = $this->reportSender->send($bot, $chatId, $request);
+
+            if ($problem !== null) {
+                $this->say($bot, $problem);
+            }
         }
 
         if ($session !== null) {

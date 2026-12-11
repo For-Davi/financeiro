@@ -148,7 +148,7 @@ class EvalRunnerTest extends TestCase
     // o agente é montado como o do bot
     // ---------------------------------------------------------------------
 
-    public function test_o_admin_recebe_as_14_tools_e_o_prompt_traz_o_catalogo_e_o_bloco_automatico(): void
+    public function test_o_admin_recebe_as_15_tools_e_o_prompt_traz_o_catalogo_e_o_bloco_automatico(): void
     {
         $this->roteiro([['text', 'Oi!']]);
 
@@ -156,8 +156,8 @@ class EvalRunnerTest extends TestCase
 
         $corpo = $this->corpoDaRequisicao(0);
 
-        $this->assertCount(14, $corpo['tools']);
-        $this->assertSame(['type' => 'ephemeral'], $corpo['tools'][13]['cache_control']);
+        $this->assertCount(15, $corpo['tools']);
+        $this->assertSame(['type' => 'ephemeral'], $corpo['tools'][14]['cache_control']);
 
         $sistema = $corpo['system'][0]['text'];
         $this->assertStringContainsString('Beatriz', $sistema);
@@ -191,7 +191,7 @@ class EvalRunnerTest extends TestCase
         );
     }
 
-    public function test_o_viewer_recebe_so_as_6_tools_de_leitura(): void
+    public function test_o_viewer_recebe_so_as_tools_de_leitura_e_o_relatorio(): void
     {
         $this->roteiro([['text', 'Seu acesso é só para consultas.']]);
 
@@ -199,7 +199,7 @@ class EvalRunnerTest extends TestCase
 
         $nomes = array_column($this->corpoDaRequisicao(0)['tools'], 'name');
 
-        $this->assertCount(6, $nomes);
+        $this->assertCount(7, $nomes, 'as 6 de leitura e o generate_report');
         $this->assertSame([], array_values(array_filter($nomes, fn (string $n): bool => str_starts_with($n, 'propose_') || $n === 'revise_proposal')));
     }
 

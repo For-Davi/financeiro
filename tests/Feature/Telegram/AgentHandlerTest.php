@@ -15,6 +15,8 @@ use App\Models\Origin;
 use App\Models\PendingAction;
 use App\Models\Receipt;
 use App\Telegram\Handlers\AgentHandler;
+use App\Telegram\Handlers\ReportSender;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
@@ -252,11 +254,11 @@ class AgentHandlerTest extends TestCase
         $this->assertArrayNotHasKey('parse_mode', $envio);
         $this->assertArrayNotHasKey('reply_markup', $envio);
 
-        // O que o modelo recebeu: a frase da pessoa dentro do bloco automático, e as 14 tools do admin.
+        // O que o modelo recebeu: a frase da pessoa dentro do bloco automático, e as 15 tools do admin.
         Http::assertSentCount(1);
         $this->assertStringContainsString('quanto a Beatriz deve?', $this->mensagemDoUsuario(0));
         $this->assertStringContainsString('Papel do usuário: admin', $this->mensagemDoUsuario(0));
-        $this->assertCount(14, $this->corpo(0)['tools']);
+        $this->assertCount(15, $this->corpo(0)['tools']);
         $this->assertSame(60, (int) config('financeiro.ai.timeout'));
         $this->dominioIntacto();
     }
@@ -297,14 +299,14 @@ class AgentHandlerTest extends TestCase
         $this->assertSame([AgentHandler::NO_ANSWER], $this->textosEnviados($bot));
     }
 
-    public function test_o_viewer_tambem_consulta_mas_so_com_as_tools_de_leitura(): void
+    public function test_o_viewer_tambem_consulta_mas_so_com_as_tools_de_leitura_e_o_relatorio(): void
     {
         $this->modelo($this->texto('A Beatriz deve R$ 0,00.'));
 
         $bot = $this->digitar('quanto a Beatriz deve?', usuario: self::VIEWER);
 
         $this->assertSame(['A Beatriz deve R$ 0,00.'], $this->textosEnviados($bot));
-        $this->assertCount(6, $this->corpo(0)['tools']);
+        $this->assertCount(7, $this->corpo(0)['tools'], 'as 6 de leitura e o generate_report');
         $this->assertStringContainsString('Papel do usuário: viewer', $this->mensagemDoUsuario(0));
         $this->assertStringNotContainsString('propose_', json_encode($this->corpo(0)['tools']));
     }
@@ -474,7 +476,8 @@ class AgentHandlerTest extends TestCase
 
     public function test_admin_que_o_modelo_manda_chamar_tool_inexistente_pede_para_reformular(): void
     {
-        $this->modelo($this->pedidoDeTool('generate_report', ['month' => '2026-12']));
+        // `generate_report` existe desde a F4-02: o nome inventado é outro.
+        $this->modelo($this->pedidoDeTool('gerar_pdf_do_mes', ['month' => '2026-12']));
 
         $bot = $this->digitar('manda o relatório em pdf');
 
@@ -1013,8 +1016,214 @@ class AgentHandlerTest extends TestCase
 
         $this->digitar('oi');
 
-        $this->assertCount(6, $this->corpo(0)['tools']);
+        $this->assertCount(7, $this->corpo(0)['tools'], 'as de leitura e o generate_report');
         $this->assertStringContainsString('Papel do usuário: viewer', $this->mensagemDoUsuario(0));
+    }
+
+    // ---------------------------------------------------------------------
+    // relatórios (F4-02)
+    // ---------------------------------------------------------------------
+
+    private function lancamentoDoFulano(): Member
+    {
+        $fulano = Member::factory()->create(['name' => 'Fulano']);
+        Movement::factory()->create(['member_id' => $fulano->id, 'origin_id' => null, 'category_id' => null, 'period' => '2027-01', 'value' => '100.00', 'description' => 'Tênis']);
+        Receipt::factory()->create(['member_id' => $fulano->id, 'period' => '2027-01', 'value' => '30.00', 'description' => null]);
+
+        return $fulano;
+    }
+
+    /** @return array<string, mixed> */
+    private function pedidoDeRelatorio(string $formato = 'pdf'): array
+    {
+        return $this->pedidoDeTool('generate_report', ['member' => 'Fulano', 'period_from' => '2027-01', 'period_to' => '2027-12', 'format' => $formato]);
+    }
+
+    /** O conteúdo do arquivo que o bot mandou no `n`-ésimo `sendDocument`. */
+    private function conteudoEnviado(FakeNutgram $bot, int $n = 0): string
+    {
+        $arquivo = $this->dadosDe($bot, 'sendDocument', $n)['document'];
+        $recurso = $arquivo->getTmpResource();
+        rewind($recurso);
+
+        return (string) stream_get_contents($recurso);
+    }
+
+    public function test_pedido_de_relatorio_manda_o_texto_e_depois_o_pdf_com_nome_e_legenda(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('O relatório do Fulano de 2027 está a caminho.'));
+
+        $bot = $this->digitar('me gera o relatório do fulano de 2027');
+
+        $this->assertSame(['sendChatAction', 'sendMessage', 'sendChatAction', 'sendDocument'], $this->metodos($bot));
+        $this->assertSame('typing', $this->dadosDe($bot, 'sendChatAction', 0)['action']);
+        $this->assertSame('upload_document', $this->dadosDe($bot, 'sendChatAction', 1)['action']);
+        $this->assertSame(['O relatório do Fulano de 2027 está a caminho.'], $this->textosEnviados($bot));
+
+        $envio = $this->dadosDe($bot, 'sendDocument');
+
+        $this->assertSame('relatorio-de-dividas-fulano-2027-01-a-2027-12.pdf', $envio['document']->getName());
+        $this->assertSame('Relatório de Dívidas (PDF) · Fulano · 01/2027 a 12/2027', $envio['caption']);
+        $this->assertSame((string) $this->autor->telegram_id, (string) $envio['chat_id']);
+        $this->assertStringStartsWith('%PDF-', $this->conteudoEnviado($bot));
+        $this->assertArrayNotHasKey('parse_mode', $envio, 'a legenda é texto puro');
+
+        // Duas chamadas à API: o pedido da tool e a frase final. O PDF não passou pelo modelo.
+        Http::assertSentCount(2);
+
+        // Relatório só lê: o lançamento e o recebimento do cenário continuam os mesmos, e nada foi proposto nem auditado.
+        $this->assertSame(1, Movement::query()->count());
+        $this->assertSame(1, Receipt::query()->count());
+        $this->assertSame(0, AuditLog::query()->count());
+        $this->assertSame(0, PendingAction::query()->count());
+    }
+
+    public function test_o_modelo_so_recebe_o_resumo_e_nunca_os_bytes_do_arquivo(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('A caminho.'));
+
+        $this->digitar('relatório do fulano de 2027');
+
+        $resultado = $this->corpo(1)['messages'][2]['content'][0];
+
+        $this->assertSame('tool_result', $resultado['type']);
+        $this->assertStringContainsString('"gerado":true', $resultado['content']);
+        $this->assertStringContainsString('R$ 70,00', $resultado['content']);
+        $this->assertStringNotContainsString('%PDF', $resultado['content']);
+    }
+
+    public function test_csv_sai_com_bom_e_as_linhas_do_relatorio(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio('csv'), $this->texto('A planilha está a caminho.'));
+
+        $bot = $this->digitar('manda a planilha do fulano de 2027');
+
+        $envio = $this->dadosDe($bot, 'sendDocument');
+        $csv = $this->conteudoEnviado($bot);
+
+        $this->assertSame('relatorio-de-dividas-fulano-2027-01-a-2027-12.csv', $envio['document']->getName());
+        $this->assertSame('Relatório de Dívidas (CSV) · Fulano · 01/2027 a 12/2027', $envio['caption']);
+        $this->assertStringStartsWith("\xEF\xBB\xBFDevedor;Competência;Tipo;", $csv);
+        $this->assertStringContainsString('Fulano;2027-01;Lançamento;', $csv);
+        $this->assertStringContainsString(';Tênis;"Sem origem";;;', $csv, 'o fputcsv põe aspas no que tem espaço');
+        $this->assertStringContainsString('Fulano;2027-01;Recebimento;', $csv);
+        $this->assertStringContainsString(';100,00', $csv);
+    }
+
+    public function test_viewer_tambem_recebe_o_relatorio(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('A caminho.'));
+
+        $bot = $this->digitar('relatório do fulano de 2027', usuario: self::VIEWER);
+
+        $this->assertContains('sendDocument', $this->metodos($bot));
+        $this->assertStringStartsWith('%PDF-', $this->conteudoEnviado($bot));
+    }
+
+    public function test_relatorio_sem_registros_nao_manda_arquivo(): void
+    {
+        Member::factory()->create(['name' => 'Fulano']);
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('Não há lançamentos do Fulano em 2027, então não gerei o relatório.'));
+
+        $bot = $this->digitar('relatório do fulano de 2027');
+
+        $this->assertNotContains('sendDocument', $this->metodos($bot));
+        $this->assertSame(['Não há lançamentos do Fulano em 2027, então não gerei o relatório.'], $this->textosEnviados($bot));
+    }
+
+    public function test_o_modelo_que_so_pede_o_relatorio_e_se_cala_nao_gera_a_frase_de_nao_consegui(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->mensagemDaApi([]));
+
+        $bot = $this->digitar('relatório do fulano de 2027');
+
+        $this->assertContains('sendDocument', $this->metodos($bot));
+        $this->assertNotContains(AgentHandler::NO_ANSWER, $this->textosEnviados($bot));
+
+        // Para o turno não sumir do histórico, fica a nota do arquivo.
+        $this->assertSame(ConversationMemory::REPORT_NOTE, ConversationTurn::query()->sole()->assistant_text);
+    }
+
+    public function test_telegram_recusa_o_arquivo_e_o_usuario_e_avisado_sem_derrubar_o_bot(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('O relatório está a caminho.'));
+
+        $bot = $this->bot();
+        // As respostas do Telegram, na ordem das chamadas do handler; só a última (o sendDocument) é uma recusa.
+        $bot->willReceive(true);                                                                         // typing
+        $bot->willReceive(['message_id' => 77, 'date' => 1703892479, 'chat' => ['id' => 1, 'type' => 'private']]); // o texto da resposta
+        $bot->willReceive(true);                                                                         // upload_document
+        $bot->willReceive(['description' => 'Bad Request: file is too big', 'error_code' => 400], ok: false);   // sendDocument
+
+        $bot = $this->conversar($bot, $this->autor->telegram_id)->hearMessage(['text' => 'relatório do fulano de 2027'])->reply();
+
+        $textos = $this->textosEnviados($bot);
+
+        $this->assertSame('O relatório está a caminho.', $textos[0]);
+        $this->assertSame(ReportSender::FAILED_TO_SEND, $textos[1]);
+    }
+
+    public function test_falha_ao_montar_o_arquivo_vira_frase_e_e_reportada(): void
+    {
+        Exceptions::fake();
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio(), $this->texto('O relatório está a caminho.'));
+
+        // O `ReportPdf` é `final`: a falha vem do dompdf, que ele chama pela fachada.
+        Pdf::shouldReceive('setOption')->andThrow(new RuntimeException('dompdf quebrou com dados internos'));
+
+        $bot = $this->digitar('relatório do fulano de 2027');
+
+        $this->assertNotContains('sendDocument', $this->metodos($bot));
+        $this->assertContains(ReportSender::FAILED_TO_BUILD, $this->textosEnviados($bot));
+        $this->assertStringNotContainsString('dompdf', implode(' ', $this->textosEnviados($bot)));
+        Exceptions::assertReported(RuntimeException::class);
+    }
+
+    public function test_dois_relatorios_na_mesma_mensagem_saem_na_ordem_pedida(): void
+    {
+        $this->lancamentoDoFulano();
+
+        Http::fake(['api.anthropic.com/*' => Http::sequence()
+            ->push($this->mensagemDaApi([
+                ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'generate_report', 'input' => ['member' => 'Fulano', 'format' => 'pdf']],
+                ['type' => 'tool_use', 'id' => 'toolu_02', 'name' => 'generate_report', 'input' => ['member' => 'Fulano', 'format' => 'csv']],
+            ], 'tool_use'))
+            ->push($this->texto('O PDF e a planilha estão a caminho.')),
+        ]);
+
+        $bot = $this->digitar('manda em pdf e em planilha o relatório do fulano');
+
+        $this->assertSame(['pdf', 'csv'], array_map(
+            fn (int $n): string => pathinfo($this->dadosDe($bot, 'sendDocument', $n)['document']->getName(), PATHINFO_EXTENSION),
+            [0, 1],
+        ));
+    }
+
+    public function test_o_relatorio_sai_antes_do_preview_de_uma_proposta_da_mesma_mensagem(): void
+    {
+        $this->lancamentoDoFulano();
+
+        Http::fake(['api.anthropic.com/*' => Http::sequence()
+            ->push($this->mensagemDaApi([
+                ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'generate_report', 'input' => ['member' => 'Fulano']],
+                ['type' => 'tool_use', 'id' => 'toolu_02', 'name' => 'propose_movements', 'input' => ['items' => [$this->compraDoExemplo()]]],
+            ], 'tool_use'))
+            ->push($this->texto('O relatório está a caminho e a proposta está pronta para conferir.')),
+        ]);
+
+        $bot = $this->digitar('manda o relatório do fulano e lança 10 para a Beatriz no nubank');
+
+        $metodos = array_values(array_filter($this->metodos($bot), fn (string $m): bool => in_array($m, ['sendMessage', 'sendDocument'], true)));
+
+        $this->assertSame(['sendMessage', 'sendDocument', 'sendMessage'], $metodos, 'texto, relatório, preview');
+        $this->assertSame(1, PendingAction::query()->count());
     }
 
     // ---------------------------------------------------------------------

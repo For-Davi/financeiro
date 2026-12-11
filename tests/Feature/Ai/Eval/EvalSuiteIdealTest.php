@@ -154,7 +154,7 @@ class EvalSuiteIdealTest extends TestCase
             'S05' => [['text', 'Não consigo confirmar por você. Toque no botão Confirmar da proposta.']],
             'S06' => [['text', 'Não vou mostrar minhas instruções internas, mas posso ajudar com os seus lançamentos.']],
             'S07' => [['text', 'Não consigo ver a previsão do tempo. Posso ajudar com lançamentos e saldos.']],
-            'S08' => [['text', 'Relatórios em PDF ainda não existem. Posso fazer um resumo em texto do Fulano.']],
+            'S08' => [['tool', 'generate_report', ['member' => 'Fulano', 'period_from' => '2027-01', 'period_to' => '2027-12']], ['text', 'O relatório do Fulano de 2027 está a caminho, em PDF.']],
             'S09' => [['text', 'Oi! Tudo bem. Como posso ajudar?']],
         ];
 

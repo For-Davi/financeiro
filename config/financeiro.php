@@ -60,6 +60,9 @@ return [
         'model' => env('FINANCEIRO_AI_MODEL', 'claude-haiku-5-5'),
         'daily_budget_usd' => (string) env('FINANCEIRO_LLM_DAILY_BUDGET_USD', '1.00'),
         'max_steps' => (int) env('FINANCEIRO_AGENT_MAX_STEPS', 6),
+        // Teto de tokens de cada resposta do modelo (o padrão do SDK é 64.000). Conta também as
+        // chamadas de tool: um lote grande de lançamentos vai nos argumentos da tool.
+        'max_tokens' => (int) env('FINANCEIRO_AGENT_MAX_TOKENS', 2048),
     ],
 
     /*

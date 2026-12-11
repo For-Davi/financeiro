@@ -55,6 +55,24 @@ enum PendingType: string
         };
     }
 
+    /** O que a proposta faz, em português: é como o agente de IA enxerga a pendência (F3-02). */
+    public function label(): string
+    {
+        return match ($this) {
+            self::CreateMovements => 'lançar compras',
+            self::UpdateMovements => 'alterar lançamentos',
+            self::DeleteMovements => 'apagar lançamentos',
+            self::CreateReceipts => 'registrar recebimentos',
+            self::UpdateReceipts => 'alterar recebimentos',
+            self::DeleteReceipts => 'apagar recebimentos',
+            self::CreateEntity => 'criar cadastro',
+            self::RenameEntity => 'renomear cadastro',
+            self::ArchiveEntity => 'arquivar cadastro',
+            self::UnarchiveEntity => 'desarquivar cadastro',
+            self::Undo => 'desfazer a última ação',
+        };
+    }
+
     /** O `action` que a confirmação deste tipo grava em `audit_logs` (renomear conta como alterar). */
     public function auditAction(): AuditAction
     {

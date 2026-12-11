@@ -7,6 +7,7 @@ use App\Telegram\Commands\DesfazerCommand;
 use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
 use App\Telegram\Dev\DevCommandHandler;
+use App\Telegram\Handlers\AgentHandler;
 use App\Telegram\Handlers\PendingActionHandler;
 use App\Telegram\Keyboards\PendingButton;
 use App\Telegram\Middleware\AllowedUsers;
@@ -73,8 +74,9 @@ if (config('financeiro.telegram.enable_dev_commands')) {
     )->where('args', $argumentos);
 }
 
-// Texto livre ainda não é tratado (o agente de IA chega na Fase 3). Só quem
-// passou pelo porteiro chega aqui; para os demais o middleware já fez o log.
+// Texto livre vai para o agente de IA (F3-06). Só quem passou pelo porteiro chega aqui; para os demais o
+// middleware já fez o log. O AgentHandler também responde ao que não é texto (foto, voz) e a comando desconhecido,
+// sem gastar chamada à IA.
 $bot->fallback(function (Nutgram $bot) {
     // O fallback também recebe clique de botão que nenhuma rota reconheceu (botão antigo, dados que
     // o bot não conhece). Isso não é "mensagem livre": só responde ao callback, para o botão parar de girar.
@@ -84,5 +86,5 @@ $bot->fallback(function (Nutgram $bot) {
         return;
     }
 
-    $bot->sendMessage('Ainda não entendo mensagens livres. Use /ajuda para ver os comandos.');
+    app(AgentHandler::class)->handle($bot);
 });

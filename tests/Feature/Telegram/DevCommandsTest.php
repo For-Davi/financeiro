@@ -42,7 +42,7 @@ class DevCommandsTest extends TestCase
 
     private const ESTRANHO = 333;
 
-    private const FALLBACK = 'Ainda não entendo mensagens livres. Use /ajuda para ver os comandos.';
+    private const FALLBACK = 'Não conheço esse comando. Use /ajuda para ver os comandos.';
 
     /** O texto da mensagem do preview, como o Telegram o devolve no clique (o conteúdo não importa aqui). */
     private const TEXTO = "🧾 Lançar compra\n\nDevedor: Beatriz";

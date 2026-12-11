@@ -9,6 +9,7 @@ use App\Telegram\Formatters\Preview;
 use App\Telegram\Formatters\PreviewFormatter;
 use App\Telegram\Keyboards\PendingKeyboard;
 use SergiX44\Nutgram\Nutgram;
+use SergiX44\Nutgram\Telegram\Exceptions\TelegramException;
 use SergiX44\Nutgram\Telegram\Properties\ParseMode;
 use SergiX44\Nutgram\Telegram\Types\Message\Message;
 
@@ -48,6 +49,38 @@ final class PreviewSender
 
         if ($sent instanceof Message) {
             $this->service->bindMessage($pending, $sent->message_id);
+        }
+
+        return $preview;
+    }
+
+    /**
+     * Refaz o preview **na mesma mensagem** (`editMessageText`) de uma proposta que o agente corrigiu
+     * (`revise_proposal`): o usuário vê a tabela nova no lugar da velha, com os mesmos botões. Exige que a
+     * pendência já tenha `message_id`.
+     *
+     * "Message is not modified" (a correção deixou o preview idêntico) não é falha: o Telegram só recusa
+     * repetir o texto, e a mensagem já está certa. Qualquer outra recusa sobe para quem chamou, que decide
+     * (o agente manda uma mensagem nova).
+     *
+     * @param  bool  $withEdit  mostra o ✏️, como em {@see self::send()}
+     */
+    public function edit(Nutgram $bot, PendingAction $pending, ValidationResult $validation, bool $withEdit = false): Preview
+    {
+        $preview = $this->formatter->format($pending->proposal(), $validation);
+
+        try {
+            $bot->editMessageText(
+                text: $preview->text,
+                chat_id: $pending->chat_id,
+                message_id: $pending->message_id,
+                parse_mode: ParseMode::HTML,
+                reply_markup: PendingKeyboard::make($pending, $preview, $withEdit),
+            );
+        } catch (TelegramException $e) {
+            if (! str_contains($e->getMessage(), 'message is not modified')) {
+                throw $e;
+            }
         }
 
         return $preview;

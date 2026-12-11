@@ -154,7 +154,7 @@ class ToolRegistryTest extends TestCase
         $a = $this->mensagem(Role::Admin, chat: 111);
         $b = $this->mensagem(Role::Admin, chat: 222);
 
-        $this->chamar($a, 'propose_movements', ['items' => [$this->compra()]]);
+        $this->chamar($a, 'propose_movements', ['items' => [$this->compraDoExemplo()]]);
 
         $this->assertCount(1, $a->session->proposed());
         $this->assertSame([], $b->session->proposed());
@@ -167,7 +167,7 @@ class ToolRegistryTest extends TestCase
         $mensagem = $this->mensagem(Role::Admin);
 
         // Propõe e depois revisa a mesma proposta, cada uma por uma tool diferente: a sessão fica com UMA proposta (a revisada).
-        $criada = $this->chamar($mensagem, 'propose_movements', ['items' => [$this->compra()]]);
+        $criada = $this->chamar($mensagem, 'propose_movements', ['items' => [$this->compraDoExemplo()]]);
         $this->assertTrue($criada['criada']);
         $this->assertCount(1, $mensagem->session->proposed());
 
@@ -219,7 +219,7 @@ class ToolRegistryTest extends TestCase
         $this->cadastros();
 
         Http::fake(['api.anthropic.com/*' => Http::sequence()
-            ->push($this->chamadaDeTool('propose_movements', ['items' => [$this->compra()]])),
+            ->push($this->chamadaDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]])),
         ]);
 
         try {
@@ -239,7 +239,7 @@ class ToolRegistryTest extends TestCase
         $this->cadastros();
 
         Http::fake(['api.anthropic.com/*' => Http::sequence()
-            ->push($this->chamadaDeTool('propose_movements', ['items' => [$this->compra()]]))
+            ->push($this->chamadaDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]]))
             ->push($this->mensagemDaApi([['type' => 'text', 'text' => 'Pronto para conferir.']], 'end_turn')),
         ]);
 
@@ -274,7 +274,7 @@ class ToolRegistryTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function compra(): array
+    private function compraDoExemplo(): array
     {
         return ['value' => '10', 'first_period' => '2027-01', 'date_buy' => '10/12/2026', 'member' => 'Beatriz', 'origin' => 'Nubank'];
     }

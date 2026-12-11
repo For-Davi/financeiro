@@ -32,7 +32,8 @@ class AjudaCommand extends Command
         }
 
         $linhas[] = '';
-        $linhas[] = 'Lançamentos e consultas por conversa ainda estão em desenvolvimento.';
+        $linhas[] = 'Escreva do jeito que falaria. Por exemplo: "quanto a Beatriz deve?" ou "lance 150 para a Beatriz no Nubank em 3x".';
+        $linhas[] = 'Toda alteração vem em uma tabela para você conferir; só vale depois de tocar em ✅ Confirmar.';
 
         $bot->sendMessage(implode("\n", $linhas));
     }

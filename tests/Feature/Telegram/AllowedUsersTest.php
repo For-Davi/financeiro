@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Telegram;
 
+use App\Ai\FinanceAgent;
 use App\Domain\Enums\Role;
 use App\Models\TelegramUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,7 +34,7 @@ class AllowedUsersTest extends TestCase
 
     private const GRUPO = -1001234567890;
 
-    private const TEXTO_FALLBACK = 'Ainda não entendo mensagens livres. Use /ajuda para ver os comandos.';
+    private const TEXTO_FALLBACK = 'Não conheço esse comando. Use /ajuda para ver os comandos.';
 
     protected function setUp(): void
     {
@@ -140,15 +141,32 @@ class AllowedUsersTest extends TestCase
         $this->assertSemLog();
     }
 
-    public function test_texto_livre_de_autorizado_cai_no_fallback(): void
+    public function test_texto_livre_de_autorizado_vai_para_o_agente(): void
     {
+        // O agente falso responde sem chamar a API; o que ele recebeu prova que o texto chegou a ele (F3-06).
+        FinanceAgent::fake(['Pode deixar.']);
         $bot = $this->bot();
 
-        $this->ouvir($bot, self::ADMIN, 'lance 10 reais para a Maria')
+        // 1ª chamada ao Telegram: "digitando…"; 2ª: a resposta do agente.
+        $this->ouvir($bot, self::ADMIN, 'quanto a Maria deve?')
+            ->assertReply('sendChatAction', ['action' => 'typing'], 0)
+            ->assertReplyText('Pode deixar.', 1)
+            ->assertCalled('sendMessage', 1);
+
+        FinanceAgent::assertPrompted(fn ($prompt) => str_contains($prompt->prompt, 'quanto a Maria deve?'));
+        $this->assertSemLog();
+    }
+
+    public function test_comando_desconhecido_de_autorizado_nao_chama_a_ia(): void
+    {
+        FinanceAgent::fake()->preventStrayPrompts();
+        $bot = $this->bot();
+
+        $this->ouvir($bot, self::ADMIN, '/inexistente')
             ->assertReplyText(self::TEXTO_FALLBACK)
             ->assertCalled('sendMessage', 1);
 
-        $this->assertSemLog();
+        FinanceAgent::assertNeverPrompted();
     }
 
     public function test_meuid_de_autorizado_devolve_o_proprio_id(): void

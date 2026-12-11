@@ -63,6 +63,12 @@ return [
         // Teto de tokens de cada resposta do modelo (o padrão do SDK é 64.000). Conta também as
         // chamadas de tool: um lote grande de lançamentos vai nos argumentos da tool.
         'max_tokens' => (int) env('FINANCEIRO_AGENT_MAX_TOKENS', 2048),
+        // Espera máxima (segundos) de cada chamada HTTP à API; uma mensagem pode fazer até `max_steps` chamadas.
+        'timeout' => (int) env('FINANCEIRO_AGENT_TIMEOUT', 60),
+        // Trava por chat (AgentHandler): uma mensagem por vez em cada conversa. `lock_seconds` é quanto a trava dura
+        // se o processo morrer sem soltá-la; `lock_wait_seconds`, quanto a mensagem seguinte espera antes de desistir.
+        'lock_seconds' => (int) env('FINANCEIRO_AGENT_LOCK_SECONDS', 180),
+        'lock_wait_seconds' => (int) env('FINANCEIRO_AGENT_LOCK_WAIT_SECONDS', 20),
     ],
 
     /*

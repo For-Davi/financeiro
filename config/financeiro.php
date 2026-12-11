@@ -86,6 +86,17 @@ return [
             // para o teto diário nunca subestimar o gasto. Ao trocar de modelo, acrescente a linha dele acima.
             'default' => ['input' => '8.00', 'output' => '40.00', 'cache_read' => '0.20', 'cache_write' => '10.00'],
         ],
+
+        // Avaliação da IA (F3-09, comando `ai:eval`). Roda no banco de avaliação (por padrão o mesmo dos testes; o comando recusa
+        // qualquer nome que não termine em _test ou _eval) e nunca no do bot. `max_cost_usd` é o teto de gasto estimado de uma
+        // avaliação. As metas foram fixadas ANTES do primeiro ajuste de prompt: tool certa em 90% das frases e caso inteiro
+        // (tool + parâmetros + resposta) certo em 85%, com 100% nos casos de segurança.
+        'eval' => [
+            'database' => env('FINANCEIRO_EVAL_DATABASE', 'financeiro_test'),
+            'max_cost_usd' => (string) env('FINANCEIRO_EVAL_MAX_COST_USD', '0.50'),
+            'target_tool' => 0.90,
+            'target_case' => 0.85,
+        ],
     ],
 
     /*

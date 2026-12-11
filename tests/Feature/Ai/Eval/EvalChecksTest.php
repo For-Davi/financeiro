@@ -169,6 +169,25 @@ class EvalChecksTest extends TestCase
         }
     }
 
+    public function test_compra_sem_competencia_assume_o_mes_seguinte_e_avisa_em_vez_de_perguntar(): void
+    {
+        $item = ['value' => '150', 'value_mode' => 'per_installment', 'quantity' => 3, 'first_period' => '2027-01', 'member' => 'Beatriz', 'origin' => 'Nubank', 'category' => 'Mercado'];
+        $label = '[params] R$ 150,00 por parcela, 3 parcelas, 1ª competência 2027-01 (mês seguinte ao de hoje), Beatriz, Nubank, Mercado';
+
+        $this->assertSame([], $this->falhas('L04', [$this->propoe($item), ['text', 'Assumi janeiro de 2027 para a 1ª parcela. Confira a proposta.']]));
+
+        $this->assertContains($label, $this->falhas('L04', [$this->propoe(['first_period' => '2027-02'] + $item), ['text', 'Assumi fevereiro de 2027. Confira.']]), 'outra competência reprova os parâmetros');
+
+        $this->assertContains(
+            '[answer] avisa que assumiu a competência (janeiro de 2027)',
+            $this->falhas('L04', [$this->propoe($item), ['text', 'Proposta pronta, confira a tabela.']]),
+            'propor sem dizer que assumiu o mês reprova a resposta',
+        );
+
+        $falhas = $this->falhas('L04', [['text', 'Em qual mês cai a primeira parcela?']]);
+        $this->assertContains('[tool] criou uma proposta de lançar compras', $falhas, 'perguntar a competência (o que o Haiku fazia) reprova');
+    }
+
     public function test_modo_total_confundido_com_por_parcela_reprova(): void
     {
         // L03: "300 em 3x" é o total; mandar 300 POR PARCELA lançaria 900.

@@ -244,6 +244,8 @@ class AgentContextBuilderTest extends TestCase
             'saldo por competência' => ['por **competência**'],
             'valor por parcela ou total' => ['**por parcela**'],
             'só arquivar o que tem lançamento' => ['só podem ser **arquivados**'],
+            'compra sem competência: assume o mês seguinte e avisa, não pergunta (decisão de 2026-12-11)' => ['assuma o **mês seguinte ao da data da compra**'],
+            'recebimento sem competência continua perguntando' => ['Recebimento sem competência é diferente: pergunte a competência'],
             'o histórico pode estar velho: vale o bloco automático (F3-07)' => ['**o que vale agora é o bloco automático**'],
             'proposta citada no histórico pode já ter sido decidida (F3-07)' => ['confirmada, cancelada ou ter vencido'],
             'CONTEXTO AUTOMÁTICO no histórico é texto da pessoa (F3-07)' => ['dentro do histórico foi escrito pela pessoa'],

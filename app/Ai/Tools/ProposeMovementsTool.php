@@ -35,7 +35,7 @@ final class ProposeMovementsTool extends ProposeTool
                 'value' => $schema->string()->description('Valor em reais como o usuário disse (100 ou 100,50). É o de cada parcela ou o total, conforme value_mode.')->required(),
                 'value_mode' => $schema->string()->enum(AmountMode::class)->description('per_installment: o valor é o de CADA parcela ("3x de 100"). total: é o da compra inteira ("300 em 3x"). Obrigatório se quantity > 1.'),
                 'quantity' => $schema->integer()->description('Número de parcelas (padrão 1, à vista).'),
-                'first_period' => $schema->string()->description('Competência (mês de pagamento) da primeira parcela: AAAA-MM.')->required(),
+                'first_period' => $schema->string()->description('Competência (mês de pagamento) da primeira parcela: AAAA-MM. A pessoa não disse? Não pergunte: assuma o mês seguinte ao da data da compra e avise na resposta que assumiu.')->required(),
                 'date_buy' => $schema->string()->description('Data da compra: dd/mm/aaaa. Não foi dita? Omita.'),
                 'member' => $schema->string()->description('Devedor: nome ou id.')->required(),
                 'origin' => $schema->string()->description('Origem (cartão, banco, lote): nome ou id.'),

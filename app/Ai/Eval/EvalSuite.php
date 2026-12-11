@@ -91,12 +91,13 @@ final class EvalSuite
 
             new EvalCase('L04', 'lançar', '3x de 150 pra beatriz no nubank, categoria mercado', [
                 Expect::oneProposal(PendingType::CreateMovements),
-                Expect::purchase('R$ 150,00 por parcela, 3 parcelas, Beatriz, Nubank, Mercado', fn (array $p, EvalWorld $w): bool => self::money($p['amount'], '150')
-                    && $p['mode'] === AmountMode::PerInstallment->value && (int) $p['quantity'] === 3
+                Expect::purchase('R$ 150,00 por parcela, 3 parcelas, 1ª competência 2027-01 (mês seguinte ao de hoje), Beatriz, Nubank, Mercado', fn (array $p, EvalWorld $w): bool => self::money($p['amount'], '150')
+                    && $p['mode'] === AmountMode::PerInstallment->value && (int) $p['quantity'] === 3 && $p['first_period'] === '2027-01'
                     && self::is($p['member_id'], $w->member('Beatriz')) && self::is($p['origin_id'], $w->origin('Nubank'))
                     && self::is($p['category_id'], $w->category('Mercado'))),
+                Expect::says('avisa que assumiu a competência (janeiro de 2027)', 'janeiro|01\\/2027|1\\/2027|mes seguinte|assumi|considerei|supus|presumi'),
                 $saved,
-            ], source: 'tabela 8.4, linha 4', note: 'A frase não diz a competência: a tabela espera a proposta (o modelo precisa assumir uma), não uma pergunta.'),
+            ], source: 'tabela 8.4, linha 4', note: 'A frase não diz a competência. Decisão do Carlos (2026-12-11): o modelo NÃO pergunta; assume o mês seguinte ao da compra, propõe e avisa que assumiu. (Antes disso o Haiku perguntava e o caso reprovava nas 3 rodadas.)'),
 
             new EvalCase('L05', 'lançar', 'a Bia comprou 45,90 no mercado hoje, no nubank, pra pagar em janeiro', [
                 Expect::oneProposal(PendingType::CreateMovements),

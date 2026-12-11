@@ -127,7 +127,7 @@ class ToolRegistryTest extends TestCase
 
     public function test_generate_report_esta_no_registro_dos_dois_papeis_e_o_prompt_o_explica(): void
     {
-        // O prompt dizia que relatório em PDF/CSV não existia (F3-05). Com a F4-02 isso virou o contrário, e as duas frases travam.
+        // O prompt dizia que relatório em PDF/CSV não existia (F3-05). Com a F4-02 isso virou o contrário, e as frases travam.
         $this->assertContains('generate_report', $this->mensagem(Role::Admin)->names());
         $this->assertContains('generate_report', $this->mensagem(Role::Viewer)->names());
 
@@ -136,6 +136,20 @@ class ToolRegistryTest extends TestCase
         $this->assertStringNotContainsString('Relatórios em PDF ou CSV ainda não existem', $prompt);
         $this->assertStringContainsString('o sistema envia o arquivo ao chat logo depois da sua resposta', $prompt);
         $this->assertStringContainsString('não diga que já foi enviado', $prompt);
+    }
+
+    public function test_o_prompt_ensina_os_cinco_tipos_e_que_planilha_e_xlsx(): void
+    {
+        $prompt = $this->app->make(AgentContextBuilder::class)->system();
+
+        foreach (['`debts`', '`origin`', '`category`', '`statement`', '`balance`'] as $tipo) {
+            $this->assertStringContainsString($tipo, $prompt, "o prompt não explica o tipo {$tipo}");
+        }
+
+        $this->assertStringContainsString('"planilha" ou "excel" é XLSX', $prompt);
+        $this->assertStringContainsString('não existe CSV', $prompt, 'o modelo não pode oferecer CSV');
+        $this->assertStringNotContainsString('PDF ou CSV', $prompt);
+        $this->assertStringNotContainsString('ainda não existe', $prompt, 'o relatório por origem e por categoria agora existem');
     }
 
     public function test_cada_mensagem_ganha_uma_caixa_de_relatorios_nova_e_a_tool_usa_a_da_sua_mensagem(): void

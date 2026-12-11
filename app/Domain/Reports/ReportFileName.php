@@ -3,9 +3,9 @@
 namespace App\Domain\Reports;
 
 /**
- * O nome do arquivo de um relatório, igual para o PDF e para o CSV (muda só a extensão):
- * `relatorio-de-dividas-fulano-2027-01-a-2027-12.pdf`. Só letras minúsculas, números e hífens (o nome do devedor passa
- * por `slug()`), então nada vindo do banco vira caminho ou caractere estranho no nome do arquivo.
+ * O nome do arquivo de um relatório, igual para o PDF e para a planilha (muda só a extensão):
+ * `relatorio-de-dividas-fulano-2027-01-a-2027-12.pdf`. Só letras minúsculas, números e hífens (o nome do devedor, da
+ * origem e da categoria passam por `slug()`), então nada vindo do banco vira caminho ou caractere estranho no nome do arquivo.
  */
 final class ReportFileName
 {
@@ -13,10 +13,12 @@ final class ReportFileName
 
     public static function for(DebtReport $report, string $extension): string
     {
-        $parts = ['relatorio-de-dividas'];
+        $parts = [$report->type->fileSlug()];
 
-        if ($report->memberName !== null) {
-            $parts[] = str($report->memberName)->slug()->toString();
+        foreach ([$report->memberName, $report->originName, $report->categoryName] as $name) {
+            if ($name !== null) {
+                $parts[] = str($name)->slug()->toString();
+            }
         }
 
         if ($report->from !== null || $report->to !== null) {

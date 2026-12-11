@@ -56,7 +56,7 @@ use Throwable;
  * **Teto diário** (F3-08): antes de chamar o modelo, confere o gasto de hoje em `llm_usage` ({@see DailyBudget}); estourou,
  * responde {@see self::BUDGET_REACHED} sem gastar nada. O registro do uso é do {@see RecordLlmUsage}.
  *
- * **Relatórios** (F4-02): se o modelo chamou `generate_report`, o arquivo (PDF ou CSV) é gerado e enviado **depois do texto
+ * **Relatórios** (F4-02): se o modelo chamou `generate_report`, o arquivo (PDF ou XLSX) é gerado e enviado **depois do texto
  * da resposta e antes dos previews**, pelo {@see ReportSender}, com os dados que a tool já leu. Fica fora da chamada à API
  * (o PDF leva ~2 s no teto de linhas) e, se falhar, vira uma frase em vez de derrubar o bot.
  */

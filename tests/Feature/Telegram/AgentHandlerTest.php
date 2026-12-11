@@ -34,6 +34,7 @@ use SergiX44\Nutgram\Testing\FakeNutgram;
 use Tests\Feature\Domain\Concerns\MakesPendingActions;
 use Tests\Feature\Telegram\Concerns\InspectsTelegramCalls;
 use Tests\TestCase;
+use ZipArchive;
 
 /**
  * O `AgentHandler` (F3-06) de ponta a ponta: o texto livre de quem passou pelo porteiro chega ao agente, a resposta
@@ -1034,9 +1035,24 @@ class AgentHandlerTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function pedidoDeRelatorio(string $formato = 'pdf'): array
+    private function pedidoDeRelatorio(string $formato = 'pdf', array $extra = []): array
     {
-        return $this->pedidoDeTool('generate_report', ['member' => 'Fulano', 'period_from' => '2027-01', 'period_to' => '2027-12', 'format' => $formato]);
+        return $this->pedidoDeTool('generate_report', ['member' => 'Fulano', 'period_from' => '2027-01', 'period_to' => '2027-12', 'format' => $formato] + $extra);
+    }
+
+    /** Uma parte do zip do XLSX que o bot mandou (`xl/worksheets/sheet1.xml`…), para conferir o que foi dentro do arquivo. */
+    private function parteDoXlsx(string $bytes, string $nome): string
+    {
+        $caminho = (string) tempnam(sys_get_temp_dir(), 'teste-xlsx-');
+        file_put_contents($caminho, $bytes);
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($caminho), 'o arquivo enviado é um zip (XLSX)');
+        $conteudo = (string) $zip->getFromName($nome);
+        $zip->close();
+        unlink($caminho);
+
+        return $conteudo;
     }
 
     /** O conteúdo do arquivo que o bot mandou no `n`-ésimo `sendDocument`. */
@@ -1094,23 +1110,42 @@ class AgentHandlerTest extends TestCase
         $this->assertStringNotContainsString('%PDF', $resultado['content']);
     }
 
-    public function test_csv_sai_com_bom_e_as_linhas_do_relatorio(): void
+    public function test_xlsx_sai_como_planilha_de_verdade_com_as_linhas_do_relatorio(): void
     {
         $this->lancamentoDoFulano();
-        $this->modelo($this->pedidoDeRelatorio('csv'), $this->texto('A planilha está a caminho.'));
+        $this->modelo($this->pedidoDeRelatorio('xlsx'), $this->texto('A planilha está a caminho.'));
 
         $bot = $this->digitar('manda a planilha do fulano de 2027');
 
         $envio = $this->dadosDe($bot, 'sendDocument');
-        $csv = $this->conteudoEnviado($bot);
+        $bytes = $this->conteudoEnviado($bot);
 
-        $this->assertSame('relatorio-de-dividas-fulano-2027-01-a-2027-12.csv', $envio['document']->getName());
-        $this->assertSame('Relatório de Dívidas (CSV) · Fulano · 01/2027 a 12/2027', $envio['caption']);
-        $this->assertStringStartsWith("\xEF\xBB\xBFDevedor;Competência;Tipo;", $csv);
-        $this->assertStringContainsString('Fulano;2027-01;Lançamento;', $csv);
-        $this->assertStringContainsString(';Tênis;"Sem origem";;;', $csv, 'o fputcsv põe aspas no que tem espaço');
-        $this->assertStringContainsString('Fulano;2027-01;Recebimento;', $csv);
-        $this->assertStringContainsString(';100,00', $csv);
+        $this->assertSame('relatorio-de-dividas-fulano-2027-01-a-2027-12.xlsx', $envio['document']->getName());
+        $this->assertSame('Relatório de Dívidas (XLSX) · Fulano · 01/2027 a 12/2027', $envio['caption']);
+        $this->assertStringStartsWith('PK', $bytes);
+
+        $planilha = $this->parteDoXlsx($bytes, 'xl/worksheets/sheet1.xml');
+
+        foreach (['Lançamento', 'Recebimento', 'Tênis', 'Sem origem', '2027-01', 'Fulano'] as $texto) {
+            $this->assertStringContainsString($texto, $planilha, $texto);
+        }
+
+        $this->assertStringContainsString('<v>100</v>', $planilha, 'o lançamento, como número');
+        $this->assertStringContainsString('<v>30</v>', $planilha, 'o recebimento, como número');
+    }
+
+    public function test_o_modelo_escolhe_o_tipo_e_o_arquivo_e_o_nome_seguem_o_tipo(): void
+    {
+        $this->lancamentoDoFulano();
+        $this->modelo($this->pedidoDeRelatorio('pdf', ['type' => 'statement']), $this->texto('O extrato está a caminho.'));
+
+        $bot = $this->digitar('manda o extrato do fulano de 2027');
+
+        $envio = $this->dadosDe($bot, 'sendDocument');
+
+        $this->assertSame('extrato-completo-fulano-2027-01-a-2027-12.pdf', $envio['document']->getName());
+        $this->assertSame('Extrato Completo (PDF) · Fulano · 01/2027 a 12/2027', $envio['caption']);
+        $this->assertStringStartsWith('%PDF-', $this->conteudoEnviado($bot));
     }
 
     public function test_viewer_tambem_recebe_o_relatorio(): void
@@ -1193,14 +1228,14 @@ class AgentHandlerTest extends TestCase
         Http::fake(['api.anthropic.com/*' => Http::sequence()
             ->push($this->mensagemDaApi([
                 ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'generate_report', 'input' => ['member' => 'Fulano', 'format' => 'pdf']],
-                ['type' => 'tool_use', 'id' => 'toolu_02', 'name' => 'generate_report', 'input' => ['member' => 'Fulano', 'format' => 'csv']],
+                ['type' => 'tool_use', 'id' => 'toolu_02', 'name' => 'generate_report', 'input' => ['member' => 'Fulano', 'format' => 'xlsx']],
             ], 'tool_use'))
             ->push($this->texto('O PDF e a planilha estão a caminho.')),
         ]);
 
         $bot = $this->digitar('manda em pdf e em planilha o relatório do fulano');
 
-        $this->assertSame(['pdf', 'csv'], array_map(
+        $this->assertSame(['pdf', 'xlsx'], array_map(
             fn (int $n): string => pathinfo($this->dadosDe($bot, 'sendDocument', $n)['document']->getName(), PATHINFO_EXTENSION),
             [0, 1],
         ));

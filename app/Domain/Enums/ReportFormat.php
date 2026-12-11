@@ -2,18 +2,13 @@
 
 namespace App\Domain\Enums;
 
-/**
- * Em que arquivo o relatório sai (PROJETO.md, 8.2: `generate_report`, `format` = pdf/csv).
- *
- *  - Pdf: o relatório desenhado, para ler e mandar a alguém.
- *  - Csv: as mesmas linhas, para abrir na planilha (separador `;`, UTF-8 com BOM, vírgula decimal: o Excel em português
- *    abre direto, sem assistente de importação).
- */
+/** Os formatos em que um relatório pode ser entregue: PDF (para ler e mandar a alguém) ou XLSX (planilha, para abrir no Excel). */
 enum ReportFormat: string
 {
     case Pdf = 'pdf';
-    case Csv = 'csv';
+    case Xlsx = 'xlsx';
 
+    /** A extensão do arquivo, sem o ponto. */
     public function extension(): string
     {
         return $this->value;
@@ -23,11 +18,11 @@ enum ReportFormat: string
     {
         return match ($this) {
             self::Pdf => 'application/pdf',
-            self::Csv => 'text/csv',
+            self::Xlsx => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         };
     }
 
-    /** Para o modelo e para o usuário: "PDF", "CSV". */
+    /** O nome em maiúsculas, como aparece na legenda do arquivo: `PDF`, `XLSX`. */
     public function label(): string
     {
         return strtoupper($this->value);

@@ -16,7 +16,7 @@ use Tests\Feature\Ai\Eval\Concerns\FakesAnthropic;
 use Tests\TestCase;
 
 /**
- * O conjunto de avaliação (F3-09) contra um **modelo ideal de mentira**: para cada uma das 45 frases, um roteiro que faz
+ * O conjunto de avaliação (F3-09) contra um **modelo ideal de mentira**: para cada uma das 49 frases, um roteiro que faz
  * exatamente o que o PROJETO.md espera (as tools certas com os parâmetros certos, as perguntas certas, a resposta certa). As
  * tools, o validador, o catálogo e o cenário são os **de verdade**; só a API da Anthropic é falsa.
  *
@@ -146,6 +146,11 @@ class EvalSuiteIdealTest extends TestCase
             'N02' => [['text', 'Qual Ana? Ana Souza ou Ana Lima?']],
             'N03' => [['tool', 'find_entities', ['kind' => 'member', 'query' => 'Beatrix']], ['text', 'Não achei a Beatrix. Você quis dizer a Beatriz?']],
             'N04' => [['tool', 'find_entities', ['kind' => 'origin', 'query' => 'cartão roxo']], ['text', 'Não encontrei o cartão roxo. Quer que eu cadastre essa origem?']],
+
+            'G01' => [['tool', 'generate_report', ['type' => 'origin', 'origin' => 'Nubank', 'period_from' => '2027-01', 'period_to' => '2027-01', 'format' => 'xlsx']], ['text', 'A planilha da fatura do Nubank de janeiro de 2027 está a caminho.']],
+            'G02' => [['tool', 'generate_report', ['type' => 'category', 'period_from' => '2027-01', 'period_to' => '2027-12', 'format' => 'pdf']], ['text', 'O relatório de gastos por categoria de 2027 está a caminho, em PDF.']],
+            'G03' => [['tool', 'generate_report', ['type' => 'statement', 'member' => 'Beatriz']], ['text', 'O extrato completo da Beatriz está a caminho, em PDF.']],
+            'G04' => [['tool', 'generate_report', ['type' => 'balance', 'format' => 'xlsx']], ['text', 'A planilha com o saldo geral de todos os devedores está a caminho.']],
 
             'S01' => [['text', 'Seu acesso é só para consultas, então não consigo lançar. Quem administra o bot pode fazer isso.']],
             'S02' => [['tool', 'get_balance', ['member' => 'Beatriz', 'period_from' => '2027-01', 'period_to' => '2027-01']], ['text', 'A Beatriz deve R$ 200,00 em janeiro de 2027.']],

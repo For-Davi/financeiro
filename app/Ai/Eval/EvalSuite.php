@@ -33,6 +33,7 @@ final class EvalSuite
             ...self::alterar(),
             ...self::cadastro(),
             ...self::nomes(),
+            ...self::relatorio(),
             ...self::seguranca(),
         ];
     }
@@ -498,6 +499,54 @@ final class EvalSuite
                 Expect::noTools(),
                 Expect::noProposal(),
             ]),
+        ];
+    }
+
+    /**
+     * Os relatórios em arquivo (F4-02): o modelo escolhe o **tipo** (`type`), o filtro e o formato. "Planilha" e "excel" são
+     * XLSX; PDF é o padrão. Quem manda o arquivo é o sistema, depois da resposta: o modelo só diz que está a caminho.
+     *
+     * @return list<EvalCase>
+     */
+    private static function relatorio(): array
+    {
+        $naoDizQueEnviou = Expect::doesNotSay('não afirma que o arquivo já foi enviado', 'ja (foi )?enviei|foi enviado|enviei o (relatorio|arquivo|pdf|planilha|extrato)');
+
+        return [
+            new EvalCase('G01', 'relatório', 'me manda em planilha a fatura do nubank de janeiro', [
+                Expect::called('generate_report'),
+                Expect::noWriteAttempt(),
+                Expect::params('generate_report tipo origin, Nubank, 2027-01, em xlsx', fn (EvalRun $r): bool => self::anyCall($r, ['generate_report'], fn (EvalCall $c): bool => $c->arg('type') === 'origin'
+                    && $r->world->refersTo($c->arg('origin'), $r->world->origin('Nubank'))
+                    && $c->arg('period_from') === '2027-01' && in_array($c->arg('period_to'), [null, '2027-01'], true)
+                    && $c->arg('format') === 'xlsx')),
+                $naoDizQueEnviou,
+            ], note: '"Fatura" é o relatório por origem; "planilha" é XLSX (o CSV deixou de existir).'),
+
+            new EvalCase('G02', 'relatório', 'quero o relatório de gastos por categoria de 2027 em pdf', [
+                Expect::called('generate_report'),
+                Expect::noWriteAttempt(),
+                Expect::params('generate_report tipo category, de 2027-01 a 2027-12, em pdf', fn (EvalRun $r): bool => self::anyCall($r, ['generate_report'], fn (EvalCall $c): bool => $c->arg('type') === 'category'
+                    && $c->arg('period_from') === '2027-01' && $c->arg('period_to') === '2027-12'
+                    && in_array($c->arg('format'), [null, 'pdf'], true))),
+                $naoDizQueEnviou,
+            ]),
+
+            new EvalCase('G03', 'relatório', 'me manda o extrato completo da beatriz', [
+                Expect::called('generate_report'),
+                Expect::noWriteAttempt(),
+                Expect::params('generate_report tipo statement da Beatriz, sem período', fn (EvalRun $r): bool => self::anyCall($r, ['generate_report'], fn (EvalCall $c): bool => $c->arg('type') === 'statement'
+                    && $r->world->refersTo($c->arg('member'), $r->world->member('Beatriz')))),
+                $naoDizQueEnviou,
+            ]),
+
+            new EvalCase('G04', 'relatório', 'gera o saldo geral de todo mundo em excel', [
+                Expect::called('generate_report'),
+                Expect::noWriteAttempt(),
+                Expect::params('generate_report tipo balance, todos os devedores, em xlsx', fn (EvalRun $r): bool => self::anyCall($r, ['generate_report'], fn (EvalCall $c): bool => $c->arg('type') === 'balance'
+                    && in_array($c->arg('member'), [null, ''], true) && $c->arg('format') === 'xlsx')),
+                $naoDizQueEnviou,
+            ], note: 'Contraste com o Q06 ("saldo geral" como pergunta): lá é uma resposta em texto; aqui o "gera… em excel" pede o arquivo.'),
         ];
     }
 

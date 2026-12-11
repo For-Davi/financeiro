@@ -2,10 +2,12 @@
 
 namespace App\Domain\Reports;
 
+use App\Domain\Enums\ReportType;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * Desenha um {@see DebtReport} (HTML pela view `reports.debts`, PDF pelo dompdf). Não busca dado nenhum.
+ * Desenha um {@see DebtReport} de qualquer tipo ({@see ReportType}): HTML por uma view de `resources/views/reports`, PDF
+ * pelo dompdf. Não busca dado nenhum.
  *
  * Segurança: tudo o que vem do banco (nome, descrição) passa pelo escape do Blade; o dompdf roda com PHP embutido e
  * recursos remotos DESLIGADOS, então um texto como `<img src="http://...">` numa descrição nunca vira requisição.
@@ -28,10 +30,23 @@ final class ReportPdf
 
     public function html(DebtReport $report): string
     {
-        return view('reports.debts', [
+        return view($this->view($report->type), [
             'report' => $report,
+            'groups' => ReportLayouts::groups($report),
+            'lines' => $report->type === ReportType::Statement ? ReportLayouts::statement($report) : [],
             'breakable' => fn (?string $text): string => self::breakable($text),
         ])->render();
+    }
+
+    /** A view de cada tipo; todas estendem `reports.layout` (CSS, cabeçalho, rodapé e o aviso de "nenhum registro"). */
+    private function view(ReportType $type): string
+    {
+        return match ($type) {
+            ReportType::Debts => 'reports.debts',
+            ReportType::Origin, ReportType::Category => 'reports.grouped',
+            ReportType::Statement => 'reports.statement',
+            ReportType::Balance => 'reports.balance',
+        };
     }
 
     /**

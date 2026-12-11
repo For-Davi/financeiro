@@ -2,6 +2,7 @@
 
 namespace App\Domain\Services;
 
+use App\Domain\Enums\ReportType;
 use App\Domain\Reports\DebtReport;
 use App\Domain\Reports\MemberStatement;
 use App\Domain\Reports\PeriodStatement;
@@ -10,11 +11,14 @@ use App\Domain\Reports\ReportMovement;
 use App\Domain\Reports\ReportPdf;
 use App\Domain\Reports\ReportReceipt;
 use App\Domain\Reports\ReportTooLargeException;
+use App\Domain\Reports\ReportXlsx;
 use App\Domain\Support\Money;
 use App\Domain\Support\NameNormalizer;
 use App\Domain\Support\Period;
+use App\Models\Category;
 use App\Models\Member;
 use App\Models\Movement;
+use App\Models\Origin;
 use App\Models\Receipt;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +26,8 @@ use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 /**
- * Dados dos relatórios (PROJETO.md, F4-01). Só lê; o PDF é desenhado por {@see ReportPdf}.
+ * Dados dos relatórios (PROJETO.md, F4-01 e F4-02). Só lê; o PDF é desenhado por {@see ReportPdf} e a planilha montada
+ * por {@see ReportXlsx}. Os cinco tipos ({@see ReportType}) saem da mesma estrutura.
  *
  * O relatório de dívidas corrige o do legado: lançamento **sem origem** aparece (como "Sem origem", por último) em vez de
  * entrar só na soma; o vencimento (`payday`) ordena como **número** (5 antes de 10); recebimentos e saldo por competência
@@ -31,32 +36,53 @@ use InvalidArgumentException;
  */
 final class ReportService
 {
+    /** O relatório de dívidas (por devedor e competência): atalho para `report(ReportType::Debts, …)`. */
+    public function debts(ReportFilter $filter, ?CarbonImmutable $now = null): DebtReport
+    {
+        return $this->report(ReportType::Debts, $filter, $now);
+    }
+
     /**
-     * @throws InvalidArgumentException se a competência inicial vem depois da final ou o devedor não existe
+     * Os dados de um relatório de qualquer tipo. Todos saem da mesma estrutura (devedor → competência → linhas); o tipo
+     * só decide o recorte: os relatórios por origem e por categoria não leem recebimentos (recebimento não tem origem nem
+     * categoria) e são os únicos que aceitam o filtro de origem e de categoria.
+     *
+     * @throws InvalidArgumentException competência inicial depois da final, devedor/origem/categoria que não existem, ou
+     *                                  filtro de origem/categoria num tipo que não o aceita
      * @throws ReportTooLargeException se o recorte passa de `financeiro.reports.max_rows` linhas
      */
-    public function debts(ReportFilter $filter, ?CarbonImmutable $now = null): DebtReport
+    public function report(ReportType $type, ReportFilter $filter, ?CarbonImmutable $now = null): DebtReport
     {
         if ($filter->from !== null && $filter->to !== null && $filter->from->isAfter($filter->to)) {
             throw new InvalidArgumentException('A competência inicial vem depois da final.');
         }
 
-        $memberName = null;
-
-        if ($filter->memberId !== null) {
-            $member = Member::query()->find($filter->memberId);
-
-            if ($member === null) {
-                throw new InvalidArgumentException('Devedor não encontrado.');
-            }
-
-            $memberName = $member->name;
+        if (! $type->acceptsMovementFilters() && ($filter->originId !== null || $filter->categoryId !== null)) {
+            throw new InvalidArgumentException('O filtro de origem e o de categoria só valem nos relatórios por origem e por categoria.');
         }
 
-        $movements = $this->scoped(Movement::query(), $filter);
-        $receipts = $this->scoped(Receipt::query(), $filter);
+        $memberName = null;
+        $originName = null;
+        $categoryName = null;
 
-        $rows = $movements->count() + $receipts->count();
+        if ($filter->memberId !== null) {
+            $memberName = (Member::query()->find($filter->memberId) ?? throw new InvalidArgumentException('Devedor não encontrado.'))->name;
+        }
+
+        if ($filter->originId !== null) {
+            $originName = (Origin::query()->find($filter->originId) ?? throw new InvalidArgumentException('Origem não encontrada.'))->name;
+        }
+
+        if ($filter->categoryId !== null) {
+            $categoryName = (Category::query()->find($filter->categoryId) ?? throw new InvalidArgumentException('Categoria não encontrada.'))->name;
+        }
+
+        $movements = $this->scoped(Movement::query(), $filter)
+            ->when($filter->originId !== null, fn (Builder $q) => $q->where('origin_id', $filter->originId))
+            ->when($filter->categoryId !== null, fn (Builder $q) => $q->where('category_id', $filter->categoryId));
+        $receipts = $type->hasReceipts() ? $this->scoped(Receipt::query(), $filter) : null;
+
+        $rows = $movements->count() + ($receipts?->count() ?? 0);
         $max = (int) config('financeiro.reports.max_rows');
 
         if ($rows > $max) {
@@ -65,7 +91,7 @@ final class ReportService
 
         $members = $this->members(
             $movements->with(['origin', 'category'])->get(),
-            $receipts->get(),
+            $receipts?->get() ?? collect(),
         );
 
         $totals = BalanceTotals::empty();
@@ -81,6 +107,9 @@ final class ReportService
             memberName: $memberName,
             members: $members,
             totals: $totals,
+            type: $type,
+            originName: $originName,
+            categoryName: $categoryName,
         );
     }
 
@@ -205,6 +234,8 @@ final class ReportService
             originName: $m->origin?->name,
             originPayday: $m->origin?->payday,
             categoryName: $m->category?->name,
+            originId: $m->origin?->id,
+            categoryId: $m->category?->id,
         ))->values()->all();
     }
 

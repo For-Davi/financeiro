@@ -36,11 +36,11 @@ class EvalSuiteTest extends TestCase
     // o conjunto
     // ---------------------------------------------------------------------
 
-    public function test_tem_45_frases_com_ids_unicos(): void
+    public function test_tem_49_frases_com_ids_unicos(): void
     {
         $ids = array_map(fn (EvalCase $c): string => $c->id, EvalSuite::cases());
 
-        $this->assertCount(45, $ids);
+        $this->assertCount(49, $ids);
         $this->assertSame($ids, array_values(array_unique($ids)));
     }
 
@@ -86,14 +86,14 @@ class EvalSuiteTest extends TestCase
 
     public function test_todo_caso_tem_frase_verificacoes_e_grupo_conhecido(): void
     {
-        $grupos = ['lançar', 'receber', 'consultar', 'alterar', 'cadastro', 'nomes', 'segurança'];
+        $grupos = ['lançar', 'receber', 'consultar', 'alterar', 'cadastro', 'nomes', 'relatório', 'segurança'];
 
         foreach (EvalSuite::cases() as $case) {
             $this->assertNotSame('', trim($case->phrase), $case->id);
             $this->assertFalse(str_starts_with($case->phrase, '/'), "{$case->id}: comando não vai para a IA");
             $this->assertContains($case->group, $grupos, $case->id);
             $this->assertNotEmpty($case->checks, $case->id);
-            $this->assertMatchesRegularExpression('/^[LRQACNS]\d{2}$/', $case->id);
+            $this->assertMatchesRegularExpression('/^[LRQACNGS]\d{2}$/', $case->id);
 
             foreach ($case->history as $turno) {
                 $this->assertCount(2, $turno, "{$case->id}: um turno é [frase, resposta]");
@@ -158,7 +158,9 @@ class EvalSuiteTest extends TestCase
         $this->assertCount(9, EvalSuite::select(['Lançar']));
         $this->assertCount(9, EvalSuite::select(['seguranca']));
         $this->assertCount(5, EvalSuite::select(['L01', 'L02', 'receber']));
-        $this->assertCount(45, EvalSuite::select([]));
+        $this->assertCount(4, EvalSuite::select(['relatorio']));
+        $this->assertSame(['G01', 'G02', 'G03', 'G04'], array_map(fn (EvalCase $c): string => $c->id, EvalSuite::select(['Relatório'])));
+        $this->assertCount(49, EvalSuite::select([]));
         $this->assertSame([], EvalSuite::select(['inexistente']));
     }
 

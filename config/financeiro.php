@@ -136,4 +136,18 @@ return [
         'max_installments' => 1000,
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Relatórios (PROJETO.md, F4-01)
+    |--------------------------------------------------------------------------
+    */
+
+    'reports' => [
+        // Linhas (lançamentos + recebimentos) que um relatório aceita. Acima disso o serviço recusa e pede um recorte menor:
+        // o dompdf monta o PDF inteiro na memória e o bot é UM processo só (polling), então um PDF lento congela todos os chats
+        // e uma falta de memória derrubaria o nutgram:run (erro fatal, não dá para capturar).
+        // Medido na F4-01 (dompdf 3, PHP 8.3): 1.000 linhas = 2,3 s e ~150 MB; 3.000 = 16 s e ~300 MB; 6.000 = 56 s e ~580 MB.
+        'max_rows' => (int) env('FINANCEIRO_REPORT_MAX_ROWS', 1000),
+    ],
+
 ];

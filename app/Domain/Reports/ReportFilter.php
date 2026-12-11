@@ -1,0 +1,18 @@
+<?php
+
+namespace App\Domain\Reports;
+
+use App\Domain\Support\Period;
+
+/**
+ * O recorte de um relatório: um devedor (ou todos) e um intervalo de competências (`period`, nunca a data da compra),
+ * inclusive nas duas pontas. Tudo nulo = todos os devedores e todas as competências.
+ */
+final readonly class ReportFilter
+{
+    public function __construct(
+        public ?int $memberId = null,
+        public ?Period $from = null,
+        public ?Period $to = null,
+    ) {}
+}

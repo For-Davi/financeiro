@@ -32,5 +32,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Regras que os testes assumem: sem isto valem as do .env de quem roda (ex.: TTL de 1 min num teste manual quebrava 8 testes). -->
+        <env name="FINANCEIRO_PENDING_TTL_MINUTES" value="30"/>
+        <env name="FINANCEIRO_MAX_FUTURE_DAYS" value="7"/>
+        <env name="FINANCEIRO_HIGH_VALUE" value="50000"/>
+        <!-- Nenhum teste fala com a Anthropic de verdade: a chave real do .env nunca chega aqui. -->
+        <env name="ANTHROPIC_API_KEY" value=""/>
     </php>
 </phpunit>

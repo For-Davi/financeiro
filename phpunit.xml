@@ -36,6 +36,7 @@
         <env name="FINANCEIRO_PENDING_TTL_MINUTES" value="30"/>
         <env name="FINANCEIRO_MAX_FUTURE_DAYS" value="7"/>
         <env name="FINANCEIRO_HIGH_VALUE" value="50000"/>
+        <env name="FINANCEIRO_LLM_DAILY_BUDGET_USD" value="1.00"/>
         <!-- Nenhum teste fala com a Anthropic de verdade: a chave real do .env nunca chega aqui. -->
         <env name="ANTHROPIC_API_KEY" value=""/>
     </php>

@@ -197,6 +197,25 @@ class ControlModelsTest extends TestCase
         $this->assertCount(3, $usuario->llmUsages);
     }
 
+    public function test_uso_da_ia_guarda_o_cache_em_colunas_proprias_que_comecam_em_zero(): void
+    {
+        $usuario = $this->usuario();
+
+        $semCache = LlmUsage::create(['telegram_user_id' => $usuario->id, 'model' => 'claude-haiku-5-5', 'input_tokens' => 800, 'output_tokens' => 60])->fresh();
+        $this->assertSame(0, $semCache->cache_read_tokens);
+        $this->assertSame(0, $semCache->cache_write_tokens);
+        $this->assertSame(800, $semCache->inputTokensTotal());
+
+        $comCache = LlmUsage::create([
+            'telegram_user_id' => $usuario->id, 'model' => 'claude-haiku-5-5',
+            'input_tokens' => 740, 'cache_read_tokens' => 15_000, 'cache_write_tokens' => 200, 'output_tokens' => 150,
+        ])->fresh();
+
+        $this->assertSame(15_000, $comCache->cache_read_tokens);
+        $this->assertSame(200, $comCache->cache_write_tokens);
+        $this->assertSame(15_940, $comCache->inputTokensTotal(), 'a entrada total soma as três faixas, que não se sobrepõem');
+    }
+
     // ---------------------------------------------------------------------
     // Integridade e índices
     // ---------------------------------------------------------------------
@@ -239,5 +258,6 @@ class ControlModelsTest extends TestCase
         $this->assertTrue(Schema::hasIndex('audit_logs', ['telegram_user_id', 'created_at']));
         $this->assertTrue(Schema::hasIndex('audit_logs', ['group_id']));
         $this->assertTrue(Schema::hasIndex('llm_usage', ['telegram_user_id', 'created_at']));
+        $this->assertTrue(Schema::hasIndex('llm_usage', ['created_at']), 'a soma do dia (teto) e do mês (/custo) não filtra por usuário');
     }
 }

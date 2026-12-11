@@ -8,6 +8,7 @@ use App\Domain\Enums\PendingStatus;
 use App\Domain\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\ConversationTurn;
+use App\Models\LlmUsage;
 use App\Models\Member;
 use App\Models\Movement;
 use App\Models\Origin;
@@ -859,6 +860,143 @@ class AgentHandlerTest extends TestCase
 
         $this->assertSame(['answerCallbackQuery'], $this->metodos($bot));
         Http::assertNothingSent();
+    }
+
+    // ---------------------------------------------------------------------
+    // uso e teto diário (F3-08)
+    // ---------------------------------------------------------------------
+
+    /** Gasta `$custo` hoje, de modo que o teto (US$ 1,00 nos testes) já esteja estourado ou perto disso. */
+    private function gastarHoje(string $custo): void
+    {
+        LlmUsage::factory()->create(['cost_usd' => $custo, 'created_at' => now()->subMinute()]);
+    }
+
+    public function test_a_mensagem_respondida_grava_o_uso_em_nome_de_quem_pediu(): void
+    {
+        $this->modelo($this->texto('A Beatriz não deve nada.'));
+
+        $this->digitar('quanto a Beatriz deve?');
+
+        $linha = LlmUsage::query()->sole();
+
+        $this->assertSame((int) $this->autor->getKey(), (int) $linha->telegram_user_id);
+        $this->assertSame(50, $linha->input_tokens);
+        $this->assertSame(10, $linha->output_tokens);
+        $this->assertSame('0.000010', $linha->cost_usd); // 50 × 0,10 + 10 × 0,50 milionésimos
+    }
+
+    public function test_teto_estourado_responde_o_aviso_sem_chamar_a_ia_nem_mandar_digitando(): void
+    {
+        $this->gastarHoje('1.000000');
+        FinanceAgent::fake()->preventStrayPrompts();
+
+        $bot = $this->digitar('quanto a Beatriz deve?', digitando: false);
+
+        $this->assertSame([AgentHandler::BUDGET_REACHED], $this->textosEnviados($bot));
+        $this->assertSame(['sendMessage'], $this->metodos($bot), 'sem "digitando…": o modelo não vai ser chamado');
+        Http::assertNothingSent();
+        $this->assertSame(1, LlmUsage::query()->count(), 'a mensagem bloqueada não gasta nem registra nada');
+        $this->assertSame(0, ConversationTurn::query()->count(), 'e não entra na memória da conversa');
+    }
+
+    public function test_o_aviso_vale_para_o_viewer_tambem(): void
+    {
+        $this->gastarHoje('1.500000');
+
+        $bot = $this->digitar('quanto a Beatriz deve?', usuario: self::VIEWER, digitando: false);
+
+        $this->assertSame([AgentHandler::BUDGET_REACHED], $this->textosEnviados($bot));
+    }
+
+    public function test_um_centavo_abaixo_do_teto_ainda_conversa(): void
+    {
+        $this->gastarHoje('0.990000');
+        $this->modelo($this->texto('Oi.'));
+
+        $this->assertSame(['Oi.'], $this->textosEnviados($this->digitar('oi')));
+    }
+
+    public function test_o_teto_vale_a_partir_da_mensagem_seguinte_a_que_o_cruzou(): void
+    {
+        // US$ 0,00001 = exatamente o que a 1ª mensagem custa (50 de entrada + 10 de saída).
+        config(['financeiro.ai.daily_budget_usd' => '0.00001']);
+        $this->modelo($this->texto('Um.'), $this->texto('Dois.'));
+
+        // O bot falso é o mesmo nas duas mensagens e guarda só as chamadas da última: lê-se o que saiu logo depois de cada uma.
+        $primeira = $this->textosEnviados($this->digitar('primeira'));
+        $segunda = $this->textosEnviados($this->digitar('segunda', digitando: false));
+
+        $this->assertSame(['Um.'], $primeira);
+        $this->assertSame([AgentHandler::BUDGET_REACHED], $segunda, 'a 1ª mensagem gastou o teto inteiro; a 2ª já não chama a IA');
+        Http::assertSentCount(1);
+    }
+
+    public function test_na_virada_do_dia_o_bot_volta_a_conversar(): void
+    {
+        $this->gastarHoje('1.000000');
+        $this->assertSame([AgentHandler::BUDGET_REACHED], $this->textosEnviados($this->digitar('oi', digitando: false)));
+
+        $this->travel(1)->days();
+        $this->modelo($this->texto('Bom dia.'));
+
+        $this->assertSame(['Bom dia.'], $this->textosEnviados($this->digitar('oi')));
+    }
+
+    public function test_teto_zero_desliga_a_ia_mesmo_sem_gasto(): void
+    {
+        config(['financeiro.ai.daily_budget_usd' => '0']);
+
+        $bot = $this->digitar('oi', digitando: false);
+
+        $this->assertSame([AgentHandler::BUDGET_REACHED], $this->textosEnviados($bot));
+        Http::assertNothingSent();
+    }
+
+    public function test_com_o_teto_estourado_os_comandos_continuam_respondendo(): void
+    {
+        $this->gastarHoje('5.000000');
+
+        $bot = $this->conversar($this->bot(), $this->autor->telegram_id)->hearText('/ajuda')->reply();
+
+        $textos = $this->textosEnviados($bot);
+        $this->assertCount(1, $textos);
+        $this->assertStringContainsString('Comandos disponíveis', $textos[0]);
+        $this->assertStringNotContainsString(AgentHandler::BUDGET_REACHED, $textos[0]);
+    }
+
+    public function test_com_o_teto_estourado_os_botoes_das_propostas_continuam_funcionando(): void
+    {
+        $pendencia = $this->propor($this->propostaDeLancar($this->beatriz, '100', 3));
+        $this->servicoVinculaMensagem($pendencia, self::MENSAGEM_DO_PREVIEW);
+        $this->gastarHoje('5.000000');
+
+        $bot = $this->conversar($this->bot(), $this->autor->telegram_id)
+            ->hearUpdateType(UpdateType::CALLBACK_QUERY, [
+                'message' => ['message_id' => self::MENSAGEM_DO_PREVIEW, 'from' => [], 'date' => 1703892479, 'text' => 'Tabela'],
+                'data' => "a:{$pendencia->getKey()}:no",
+            ])
+            ->reply();
+
+        $this->assertSame(PendingStatus::Cancelled, $pendencia->fresh()->status, 'o ❌ é do PHP e não gasta IA');
+        $this->assertNotContains(AgentHandler::BUDGET_REACHED, $this->textosEnviados($bot));
+        Http::assertNothingSent();
+    }
+
+    public function test_se_o_banco_falha_ao_conferir_o_teto_a_conversa_segue_e_o_erro_e_reportado(): void
+    {
+        Exceptions::fake();
+        $this->modelo($this->texto('Oi.'));
+
+        // Só a soma do gasto falha (as demais consultas à tabela, como a gravação do uso, seguem).
+        DB::listen(function ($consulta): void {
+            if (str_contains($consulta->sql, 'COALESCE(SUM(cost_usd)')) {
+                throw new RuntimeException('a soma do gasto quebrou');
+            }
+        });
+
+        $this->assertSame(['Oi.'], $this->textosEnviados($this->digitar('oi')), 'o teto é uma proteção de custo: não pode derrubar o bot');
+        Exceptions::assertReported(RuntimeException::class);
     }
 
     // ---------------------------------------------------------------------

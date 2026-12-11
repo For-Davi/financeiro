@@ -149,6 +149,12 @@ class FinanceAgentTest extends TestCase
         $this->assertSame(['type' => 'ephemeral'], $corpo['system'][0]['cache_control']);
     }
 
+    public function test_o_agente_diz_a_quem_o_gasto_e_atribuido(): void
+    {
+        $this->assertNull((new FinanceAgent('instruções'))->billedTo(), 'sem dono, o uso não é gravado');
+        $this->assertSame(42, (new FinanceAgent('instruções', billedTo: 42))->billedTo());
+    }
+
     public function test_sem_historico_so_o_prompt_vai_nas_mensagens(): void
     {
         $this->assertSame([], (new FinanceAgent('instruções'))->messages());

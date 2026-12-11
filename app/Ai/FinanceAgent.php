@@ -38,12 +38,21 @@ final class FinanceAgent implements Agent, Conversational, HasTools
     /**
      * @param  list<Tool>  $tools  as do papel da mensagem ({@see MessageTools::$tools}); sem elas o agente só conversa
      * @param  list<Message>  $history  os turnos recentes da conversa, do mais antigo ao mais novo; vazio = conversa nova
+     * @param  int|null  $billedTo  `telegram_users.id` de quem pediu: é a quem o uso da API é atribuído em `llm_usage`
+     *                              ({@see Usage\RecordLlmUsage}); sem ele, o uso não é gravado
      */
     public function __construct(
         private readonly string $instructions,
         private readonly array $tools = [],
         private readonly array $history = [],
+        private readonly ?int $billedTo = null,
     ) {}
+
+    /** A quem o gasto deste agente é atribuído (F3-08). */
+    public function billedTo(): ?int
+    {
+        return $this->billedTo;
+    }
 
     public function instructions(): Stringable|string
     {

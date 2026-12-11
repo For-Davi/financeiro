@@ -7,6 +7,8 @@ use App\Ai\FinanceAgent;
 use App\Ai\Memory\ConversationMemory;
 use App\Ai\ToolRegistry;
 use App\Ai\Tools\Support\ProposalSession;
+use App\Ai\Usage\DailyBudget;
+use App\Ai\Usage\RecordLlmUsage;
 use App\Domain\Enums\Role;
 use App\Models\PendingAction;
 use App\Models\TelegramUser;
@@ -51,7 +53,8 @@ use Throwable;
  * responder, a frase da pessoa e a resposta que ela leu são guardadas ({@see ConversationMemory}). Falha de memória nunca
  * impede a resposta.
  *
- * O que fica para as próximas tarefas: registro de uso e teto diário (F3-08).
+ * **Teto diário** (F3-08): antes de chamar o modelo, confere o gasto de hoje em `llm_usage` ({@see DailyBudget}); estourou,
+ * responde {@see self::BUDGET_REACHED} sem gastar nada. O registro do uso é do {@see RecordLlmUsage}.
  */
 final class AgentHandler
 {
@@ -73,6 +76,9 @@ final class AgentHandler
 
     public const UNAVAILABLE = 'O assistente está indisponível no momento. Avise quem administra o bot.';
 
+    /** O teto diário de gasto com IA foi atingido (F3-08): comandos e botões seguem funcionando, a conversa não. */
+    public const BUDGET_REACHED = 'Atingi o limite de gasto com IA de hoje, então não consigo conversar até amanhã. Os comandos e os botões das propostas continuam funcionando.';
+
     /** O modelo falhou, mas uma proposta já tinha sido criada: ela vem logo em seguida. */
     public const AFTER_PARTIAL = 'Deu um problema no meio do caminho, mas a proposta abaixo já ficou pronta para conferir.';
 
@@ -81,6 +87,7 @@ final class AgentHandler
         private readonly ToolRegistry $registry,
         private readonly PreviewSender $sender,
         private readonly ConversationMemory $memory,
+        private readonly DailyBudget $budget,
     ) {}
 
     public function handle(Nutgram $bot): void
@@ -130,6 +137,13 @@ final class AgentHandler
     /** Uma rodada com o agente, já dentro da trava do chat. Não lança. */
     private function converse(Nutgram $bot, TelegramUser $author, Role $role, int $chatId, string $text): void
     {
+        // Teto diário (F3-08): antes de qualquer chamada ao modelo e antes do "digitando…".
+        if ($this->overBudget()) {
+            $this->say($bot, self::BUDGET_REACHED);
+
+            return;
+        }
+
         TelegramCall::attempt('sendChatAction', fn () => $bot->sendChatAction(ChatAction::TYPING));
 
         $reply = '';
@@ -142,7 +156,7 @@ final class AgentHandler
 
             $context = $this->contexts->build($author, $role, $chatId, $bot->message()?->reply_to_message?->message_id);
 
-            $reply = (new FinanceAgent($context->system, $toolbox->tools, $this->recall($author, $chatId)))
+            $reply = (new FinanceAgent($context->system, $toolbox->tools, $this->recall($author, $chatId), billedTo: (int) $author->getKey()))
                 ->prompt($context->prompt($text), timeout: max(1, (int) config('financeiro.ai.timeout')))
                 ->text;
         } catch (Throwable $e) {
@@ -184,6 +198,27 @@ final class AgentHandler
 
         // Erro sem proposta não vira memória: a pessoa vai repetir o pedido, e uma frase de erro não ajuda o modelo.
         $this->remember($author, $chatId, $text, $answer);
+    }
+
+    /**
+     * Já estourou o teto de hoje? Se não der para saber (erro no banco), **libera**: o teto é uma proteção de custo e não
+     * pode derrubar o bot por causa de uma consulta que falhou. O erro vai para o `report()`.
+     */
+    private function overBudget(): bool
+    {
+        try {
+            if (! $this->budget->exceeded()) {
+                return false;
+            }
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+
+        Log::warning('agente.teto_diario', ['teto_usd' => $this->budget->limit(), 'gasto_usd' => $this->budget->spent()]);
+
+        return true;
     }
 
     /**

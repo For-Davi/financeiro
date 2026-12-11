@@ -250,4 +250,13 @@ class FactoriesTest extends TestCase
         $this->assertSame('claude-haiku-5-5', $uso->model);
         $this->assertMatchesRegularExpression('/^\d+\.\d{6}$/', LlmUsage::factory()->create()->fresh()->cost_usd);
     }
+
+    public function test_custo_da_ia_com_cache_usa_a_tarifa_de_cada_faixa(): void
+    {
+        // 740 × 0,10 + 15.000 × 0,01 + 150 × 0,50 = 299 milionésimos de dólar.
+        $uso = LlmUsage::factory()->withCache(15_000)->create(['input_tokens' => 740, 'output_tokens' => 150])->fresh();
+
+        $this->assertSame(15_000, $uso->cache_read_tokens);
+        $this->assertSame('0.000299', $uso->cost_usd);
+    }
 }

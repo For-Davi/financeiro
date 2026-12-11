@@ -73,6 +73,19 @@ return [
         // o que é mais velho não entra, porque "hoje" e "essa" já não apontam para o que foi dito. 0 turnos desliga.
         'history_turns' => (int) env('FINANCEIRO_AGENT_HISTORY_TURNS', 10),
         'history_minutes' => (int) env('FINANCEIRO_AGENT_HISTORY_MINUTES', 120),
+
+        // Preço por modelo, em US$ por milhão de tokens (F3-08; tabela da Anthropic de 2026-11-03: confira no painel
+        // de cobrança). `cache_read` é a leitura do cache de prompt e `cache_write` a escrita de 5 minutos, que é o que o
+        // SDK usa. Valores em texto, para a conta ser feita em bcmath e nunca em float. Vale para prompts de até
+        // 100 mil tokens (acima disso o Haiku 5.5 cobra a tarifa maior); o agente fica muito abaixo disso.
+        'pricing' => [
+            'claude-haiku-5-5' => ['input' => '0.10', 'output' => '0.50', 'cache_read' => '0.01', 'cache_write' => '0.125'],
+            'claude-sonnet-5-5' => ['input' => '2.00', 'output' => '10.00', 'cache_read' => '0.10', 'cache_write' => '2.50'],
+            'claude-opus-5-5' => ['input' => '4.00', 'output' => '20.00', 'cache_read' => '0.20', 'cache_write' => '5.00'],
+            // Modelo que não está na lista (alguém trocou FINANCEIRO_AI_MODEL): cobra pela tarifa mais alta do catálogo,
+            // para o teto diário nunca subestimar o gasto. Ao trocar de modelo, acrescente a linha dele acima.
+            'default' => ['input' => '8.00', 'output' => '40.00', 'cache_read' => '0.20', 'cache_write' => '10.00'],
+        ],
     ],
 
     /*

@@ -116,6 +116,33 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Backup do MySQL (PROJETO.md, F4-04)
+    |--------------------------------------------------------------------------
+    |
+    | `php artisan db:backup`, agendado todo dia no horário abaixo (fuso do app).
+    | O arquivo leva dados REAIS: a pasta tem de ficar em storage/ (ignorada pelo
+    | git) ou fora do projeto; o comando recusa uma pasta versionada.
+    |
+    | Retenção: ficam os `keep_last` backups mais recentes e o último de cada um
+    | dos `keep_monthly` meses mais novos que têm backup.
+    |
+    */
+
+    'backup' => [
+        'dir' => env('FINANCEIRO_BACKUP_DIR') ?: storage_path('backups/mysql'),
+        // HH:MM; valor fora deste formato volta para as 03:00.
+        'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) env('FINANCEIRO_BACKUP_TIME', '03:00')) === 1
+            ? (string) env('FINANCEIRO_BACKUP_TIME', '03:00')
+            : '03:00',
+        'keep_last' => max(1, (int) env('FINANCEIRO_BACKUP_KEEP_LAST', 14)),
+        'keep_monthly' => max(0, (int) env('FINANCEIRO_BACKUP_KEEP_MONTHLY', 6)),
+        'mysqldump' => env('FINANCEIRO_BACKUP_MYSQLDUMP', 'mysqldump'),
+        // Segundos até desistir do mysqldump (o banco é pequeno: leva menos de 1 s).
+        'timeout' => max(10, (int) env('FINANCEIRO_BACKUP_TIMEOUT', 300)),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Regras de negócio e limites (PROJETO.md, seções 4.2 e 7.1)
     |--------------------------------------------------------------------------
     */

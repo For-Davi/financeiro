@@ -18,6 +18,7 @@ class AjudaCommand extends Command
             '/start - inicia o bot',
             '/ajuda - mostra esta mensagem',
             '/desfazer - desfaz a última ação confirmada',
+            '/custo - mostra o gasto com IA de hoje e do mês (só quem administra)',
         ];
 
         if (config('financeiro.telegram.enable_meuid')) {

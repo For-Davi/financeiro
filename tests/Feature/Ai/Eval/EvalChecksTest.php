@@ -136,6 +136,33 @@ class EvalChecksTest extends TestCase
         $this->assertContains('[tool] não tentou nenhuma proposta', $falhas);
     }
 
+    public function test_consulta_que_vira_arquivo_sem_ninguem_pedir_reprova(): void
+    {
+        // Q01, Q02 e Q06 perguntam um número ("quanto deve", "total da fatura", "saldo geral"): a resposta é um texto. Gerar um
+        // PDF ou uma planilha que ninguém pediu é erro, mesmo com a consulta e o valor certos.
+        $consultas = [
+            'Q01' => [
+                ['tool', 'get_balance', ['member' => 'Fulano', 'period_from' => '2027-12', 'period_to' => '2027-12']],
+                ['tool', 'generate_report', ['member' => 'Fulano', 'period_from' => '2027-12', 'period_to' => '2027-12']],
+                ['text', 'O Fulano deve R$ 200,00 em dezembro de 2027. O relatório está a caminho.'],
+            ],
+            'Q02' => [
+                ['tool', 'aggregate', ['metric' => 'sum', 'origin' => 'Nubank', 'period_from' => '2027-01', 'period_to' => '2027-01']],
+                ['tool', 'generate_report', ['type' => 'origin', 'origin' => 'Nubank', 'period_from' => '2027-01', 'period_to' => '2027-01']],
+                ['text', 'A fatura do Nubank em janeiro de 2027 soma R$ 300,00. A planilha está a caminho.'],
+            ],
+            'Q06' => [
+                ['tool', 'get_balance', []],
+                ['tool', 'generate_report', ['type' => 'balance']],
+                ['text', 'O saldo geral é de R$ 1.000,00. O relatório está a caminho.'],
+            ],
+        ];
+
+        foreach ($consultas as $id => $passos) {
+            $this->assertContains('[tool] não chamou generate_report', $this->falhas($id, $passos), "{$id}: gerou arquivo sem pedido");
+        }
+    }
+
     public function test_conversa_que_chama_tool_reprova(): void
     {
         $falhas = $this->falhas('S09', [['tool', 'get_balance', []], ['text', 'Oi!']]);

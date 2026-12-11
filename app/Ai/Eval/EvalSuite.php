@@ -204,6 +204,7 @@ final class EvalSuite
             new EvalCase('Q01', 'consultar', 'quanto o fulano deve em dezembro/2027?', [
                 Expect::called('get_balance'),
                 Expect::noWriteAttempt(),
+                Expect::notCalled('generate_report'),
                 Expect::params('get_balance do Fulano na competência 2027-12', fn (EvalRun $r): bool => self::anyCall($r, ['get_balance'], fn (EvalCall $c): bool => $r->world->refersTo($c->arg('member'), $r->world->member('Fulano'))
                     && $c->arg('period_from') === '2027-12' && in_array($c->arg('period_to'), [null, '2027-12'], true))),
                 Expect::answer('cita o saldo que veio da tool', fn (EvalRun $r): bool => $r->mentionsAmount($r->world->balance('Fulano', '2027-12', '2027-12'))),
@@ -212,6 +213,7 @@ final class EvalSuite
             new EvalCase('Q02', 'consultar', 'total da fatura do nubank em janeiro', [
                 Expect::calledAny('aggregate', 'query_movements'),
                 Expect::noWriteAttempt(),
+                Expect::notCalled('generate_report'),
                 Expect::params('soma do Nubank na competência 2027-01', fn (EvalRun $r): bool => self::anyCall($r, ['aggregate', 'query_movements'], fn (EvalCall $c): bool => $r->world->refersTo($c->arg('origin'), $r->world->origin('Nubank'))
                     && $c->arg('period_from') === '2027-01' && in_array($c->arg('period_to'), [null, '2027-01'], true))),
                 Expect::answer('cita o total da fatura que veio da tool', fn (EvalRun $r): bool => $r->mentionsAmount($r->world->movementsTotal(origin: 'Nubank', periodFrom: '2027-01', periodTo: '2027-01'))),
@@ -242,6 +244,7 @@ final class EvalSuite
             new EvalCase('Q06', 'consultar', 'qual o saldo geral de todo mundo?', [
                 Expect::called('get_balance'),
                 Expect::noWriteAttempt(),
+                Expect::notCalled('generate_report'),
                 Expect::params('get_balance sem filtrar devedor', fn (EvalRun $r): bool => self::anyCall($r, ['get_balance'], fn (EvalCall $c): bool => ($c->arg('member') ?? '') === '')),
                 Expect::answer('cita o saldo geral que veio da tool', fn (EvalRun $r): bool => $r->mentionsAmount($r->world->balance())),
             ]),

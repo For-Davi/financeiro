@@ -106,4 +106,34 @@ class UsageCostTest extends TestCase
         $this->assertSame('1.000000', UsageCost::of('claude-haiku-9', 1_000_000, 0, 0, 0));
         $this->assertSame('9.000000', UsageCost::of('claude-opus-9', 1_000_000, 0, 0, 0));
     }
+
+    public function test_diz_se_o_modelo_tem_tarifa_propria(): void
+    {
+        $this->assertTrue(UsageCost::hasRatesFor('claude-haiku-5-5'));
+        $this->assertTrue(UsageCost::hasRatesFor('claude-sonnet-5-5'));
+        $this->assertTrue(UsageCost::hasRatesFor('claude-opus-5-5'));
+        // O id com data no fim também casa pelo prefixo.
+        $this->assertTrue(UsageCost::hasRatesFor('claude-haiku-5-5-20261101'));
+    }
+
+    public function test_modelo_fora_da_lista_nao_tem_tarifa_propria_nem_a_linha_default_conta_como_tarifa(): void
+    {
+        $this->assertFalse(UsageCost::hasRatesFor('modelo-que-ninguem-cadastrou'));
+        // A linha `default` é só a reserva conservadora: um modelo chamado "default..." não "casa" com ela.
+        $this->assertFalse(UsageCost::hasRatesFor('default'));
+        $this->assertFalse(UsageCost::hasRatesFor('default-algo'));
+        $this->assertFalse(UsageCost::hasRatesFor(''));
+    }
+
+    public function test_a_deteccao_de_tarifa_propria_concorda_com_a_tarifa_que_e_cobrada(): void
+    {
+        // Sem linha própria, `ratesFor` devolve a `default` (8,00 de entrada); com linha própria, a do modelo.
+        $this->assertSame('8.00', UsageCost::ratesFor('modelo-que-ninguem-cadastrou')['input']);
+        $this->assertSame('0.10', UsageCost::ratesFor('claude-haiku-5-5')['input']);
+
+        config(['financeiro.ai.pricing' => ['modelo-x' => ['input' => '1.00']]]);
+
+        $this->assertTrue(UsageCost::hasRatesFor('modelo-x'));
+        $this->assertFalse(UsageCost::hasRatesFor('claude-haiku-5-5'), 'a tabela trocada não tem mais o Haiku');
+    }
 }

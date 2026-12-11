@@ -42,6 +42,9 @@
 
     table { width: 100%; border-collapse: collapse; margin: 0 0 6px 0; table-layout: fixed; }
     tr { page-break-inside: avoid; }
+    /* Sem isto, se a 1ª linha de dados não cabe no pé da página, o dompdf deixa o título e o cabeçalho da tabela sozinhos
+       lá embaixo e as linhas começam na página seguinte, sem cabeçalho. Com isto ele recua e leva tudo junto. */
+    thead tr { page-break-after: avoid; }
 
     th {
       background-color: #eeeeee;

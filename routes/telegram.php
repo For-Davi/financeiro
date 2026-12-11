@@ -3,6 +3,7 @@
 /** @var Nutgram $bot */
 
 use App\Telegram\Commands\AjudaCommand;
+use App\Telegram\Commands\CustoCommand;
 use App\Telegram\Commands\DesfazerCommand;
 use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
@@ -29,6 +30,10 @@ $bot->registerCommand(AjudaCommand::class);
 // /desfazer (F2-09): propõe reverter a última ação confirmada do usuário (preview + ✅/❌, como qualquer
 // alteração). Faz parte do produto: fica fora da chave dos comandos de desenvolvimento.
 $bot->registerCommand(DesfazerCommand::class);
+
+// /custo (F4-03): o gasto com IA de hoje e do mês, o que falta do teto diário e os tokens que ainda cabem. Só lê
+// `llm_usage` (nunca chama a IA, então segue funcionando com o teto estourado) e só o administrador vê.
+$bot->registerCommand(CustoCommand::class);
 
 // Desligue com TELEGRAM_ENABLE_MEUID=false quando todos os IDs estiverem no .env.
 // Mesmo desligado aqui, o middleware também deixa de abrir a exceção para estranhos.

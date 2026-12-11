@@ -41,9 +41,28 @@ final class UsageCost
         /** @var array<string, array<string, string>> $table */
         $table = (array) config('financeiro.ai.pricing', []);
 
+        $rates = $table[self::matchFor($model) ?? self::FALLBACK] ?? $table[self::FALLBACK] ?? [];
+
+        return [
+            'input' => (string) ($rates['input'] ?? '0'),
+            'output' => (string) ($rates['output'] ?? '0'),
+            'cache_read' => (string) ($rates['cache_read'] ?? '0'),
+            'cache_write' => (string) ($rates['cache_write'] ?? '0'),
+        ];
+    }
+
+    /** O modelo tem tarifa própria na tabela? Falso = o custo dele é estimado pela tarifa conservadora (a mais alta). */
+    public static function hasRatesFor(string $model): bool
+    {
+        return self::matchFor($model) !== null;
+    }
+
+    /** O nome da linha de tarifa que vale para o modelo (o exato, ou o prefixo mais longo), ou `null` se nenhuma. */
+    private static function matchFor(string $model): ?string
+    {
         $match = null;
 
-        foreach (array_keys($table) as $name) {
+        foreach (array_keys((array) config('financeiro.ai.pricing', [])) as $name) {
             $name = (string) $name;
 
             if ($name === self::FALLBACK || ! str_starts_with($model, $name)) {
@@ -55,13 +74,6 @@ final class UsageCost
             }
         }
 
-        $rates = $table[$match ?? self::FALLBACK] ?? $table[self::FALLBACK] ?? [];
-
-        return [
-            'input' => (string) ($rates['input'] ?? '0'),
-            'output' => (string) ($rates['output'] ?? '0'),
-            'cache_read' => (string) ($rates['cache_read'] ?? '0'),
-            'cache_write' => (string) ($rates['cache_write'] ?? '0'),
-        ];
+        return $match;
     }
 }

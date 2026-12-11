@@ -9,6 +9,8 @@ use App\Models\Category;
 use App\Models\TelegramUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Messages\AssistantMessage;
+use Laravel\Ai\Messages\Message;
 use Tests\TestCase;
 
 /**
@@ -115,6 +117,41 @@ class FinanceAgentTest extends TestCase
 
         $this->assertArrayNotHasKey('tools', $corpo, 'as tools entram na F3-03/F3-04');
         $this->assertArrayNotHasKey('tool_choice', $corpo);
+    }
+
+    public function test_o_historico_vai_antes_do_prompt_atual_e_fora_do_trecho_cacheado(): void
+    {
+        Http::fake(['api.anthropic.com/*' => Http::response([
+            'id' => 'msg_teste', 'type' => 'message', 'role' => 'assistant', 'model' => 'claude-haiku-5-5',
+            'content' => [['type' => 'text', 'text' => 'Ok']], 'stop_reason' => 'end_turn', 'stop_sequence' => null,
+            'usage' => ['input_tokens' => 5, 'output_tokens' => 1],
+        ])]);
+
+        $historico = [
+            new Message('user', 'lance 100 para a Beatriz'),
+            new AssistantMessage('Preparei a proposta.'),
+        ];
+        $agente = new FinanceAgent('instruções', [], $historico);
+
+        $this->assertSame($historico, $agente->messages());
+
+        $agente->prompt('é 2026');
+
+        $corpo = json_decode(Http::recorded()->values()[0][0]->body(), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertSame(['user', 'assistant', 'user'], array_column($corpo['messages'], 'role'));
+        $this->assertSame('lance 100 para a Beatriz', $this->textoDaMensagem($corpo['messages'][0]['content']));
+        $this->assertSame('Preparei a proposta.', $this->textoDaMensagem($corpo['messages'][1]['content']));
+        $this->assertSame('é 2026', $this->textoDaMensagem($corpo['messages'][2]['content']));
+
+        // O histórico muda a cada turno: não entra no prefixo cacheado (só o `system` e as tools levam `cache_control`).
+        $this->assertStringNotContainsString('cache_control', json_encode($corpo['messages']));
+        $this->assertSame(['type' => 'ephemeral'], $corpo['system'][0]['cache_control']);
+    }
+
+    public function test_sem_historico_so_o_prompt_vai_nas_mensagens(): void
+    {
+        $this->assertSame([], (new FinanceAgent('instruções'))->messages());
     }
 
     public function test_a_chave_nunca_vai_no_corpo_so_no_cabecalho(): void

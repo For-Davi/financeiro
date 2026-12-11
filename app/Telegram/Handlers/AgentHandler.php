@@ -4,6 +4,7 @@ namespace App\Telegram\Handlers;
 
 use App\Ai\Context\AgentContextBuilder;
 use App\Ai\FinanceAgent;
+use App\Ai\Memory\ConversationMemory;
 use App\Ai\ToolRegistry;
 use App\Ai\Tools\Support\ProposalSession;
 use App\Domain\Enums\Role;
@@ -22,6 +23,7 @@ use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Messages\Message;
 use SergiX44\Nutgram\Nutgram;
 use SergiX44\Nutgram\Telegram\Exceptions\TelegramException;
 use SergiX44\Nutgram\Telegram\Properties\ChatAction;
@@ -45,7 +47,11 @@ use Throwable;
  * toda falha vira uma frase amigável e, se não for esperada, vai para o `report()`. Se o modelo falhar **depois** de
  * criar uma proposta, ela é mostrada mesmo assim: ela existe no banco e o usuário a vê em vez de ela vencer em silêncio.
  *
- * O que fica para as próximas tarefas: memória da conversa (F3-07) e registro de uso e teto diário (F3-08).
+ * **Memória** (F3-07): antes de chamar o modelo, os últimos turnos desta pessoa neste chat voltam como histórico; depois de
+ * responder, a frase da pessoa e a resposta que ela leu são guardadas ({@see ConversationMemory}). Falha de memória nunca
+ * impede a resposta.
+ *
+ * O que fica para as próximas tarefas: registro de uso e teto diário (F3-08).
  */
 final class AgentHandler
 {
@@ -74,6 +80,7 @@ final class AgentHandler
         private readonly AgentContextBuilder $contexts,
         private readonly ToolRegistry $registry,
         private readonly PreviewSender $sender,
+        private readonly ConversationMemory $memory,
     ) {}
 
     public function handle(Nutgram $bot): void
@@ -135,7 +142,7 @@ final class AgentHandler
 
             $context = $this->contexts->build($author, $role, $chatId, $bot->message()?->reply_to_message?->message_id);
 
-            $reply = (new FinanceAgent($context->system, $toolbox->tools))
+            $reply = (new FinanceAgent($context->system, $toolbox->tools, $this->recall($author, $chatId)))
                 ->prompt($context->prompt($text), timeout: max(1, (int) config('financeiro.ai.timeout')))
                 ->text;
         } catch (Throwable $e) {
@@ -144,10 +151,16 @@ final class AgentHandler
 
         $hasProposals = $session !== null && $session->proposed() !== [];
 
+        // O que a pessoa leu como resposta do bot nesta rodada; é isso (e não o que o modelo pensou) que vai para o histórico.
+        $answer = '';
+
         if ($failure !== null) {
             $this->say($bot, $hasProposals ? self::AFTER_PARTIAL : $failure);
+
+            $answer = $hasProposals ? self::AFTER_PARTIAL : '';
         } else {
-            $pages = AgentReply::pages(AgentReply::clean($reply));
+            $cleaned = AgentReply::clean($reply);
+            $pages = AgentReply::pages($cleaned);
 
             foreach ($pages as $page) {
                 $this->say($bot, $page);
@@ -156,6 +169,9 @@ final class AgentHandler
             if ($pages === [] && ! $hasProposals) {
                 $this->say($bot, self::NO_ANSWER);
             }
+
+            // Só a tabela do PHP respondeu (o modelo não escreveu nada): fica a nota, para o turno não sumir do histórico.
+            $answer = $pages !== [] ? $cleaned : ($hasProposals ? ConversationMemory::PROPOSAL_NOTE : '');
         }
 
         if ($session !== null) {
@@ -164,6 +180,35 @@ final class AgentHandler
             if ($unshown > 0) {
                 $this->say($bot, $this->unshownText($unshown));
             }
+        }
+
+        // Erro sem proposta não vira memória: a pessoa vai repetir o pedido, e uma frase de erro não ajuda o modelo.
+        $this->remember($author, $chatId, $text, $answer);
+    }
+
+    /**
+     * O histórico recente desta pessoa neste chat. Uma falha na memória não pode impedir a resposta: sem histórico a
+     * conversa segue, só sem lembrar.
+     *
+     * @return list<Message>
+     */
+    private function recall(TelegramUser $author, int $chatId): array
+    {
+        try {
+            return $this->memory->window($author, $chatId);
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    private function remember(TelegramUser $author, int $chatId, string $text, string $answer): void
+    {
+        try {
+            $this->memory->remember($author, $chatId, $text, $answer);
+        } catch (Throwable $e) {
+            report($e);
         }
     }
 

@@ -3,9 +3,11 @@
 namespace Tests\Feature\Telegram;
 
 use App\Ai\FinanceAgent;
+use App\Ai\Memory\ConversationMemory;
 use App\Domain\Enums\PendingStatus;
 use App\Domain\Enums\Role;
 use App\Models\AuditLog;
+use App\Models\ConversationTurn;
 use App\Models\Member;
 use App\Models\Movement;
 use App\Models\Origin;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -193,6 +196,19 @@ class AgentHandlerTest extends TestCase
         $requisicao = Http::recorded()->values()[$indice][0];
 
         return json_decode($requisicao->body(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Cada mensagem da n-ésima requisição, com o papel e o texto (só os blocos de texto).
+     *
+     * @return list<array{role: string, texto: string}>
+     */
+    private function mensagensDaApi(int $indice): array
+    {
+        return array_map(fn (array $mensagem): array => [
+            'role' => $mensagem['role'],
+            'texto' => is_string($mensagem['content']) ? $mensagem['content'] : implode("\n", array_column($mensagem['content'], 'text')),
+        ], $this->corpo($indice)['messages']);
     }
 
     /** O texto da mensagem do usuário na n-ésima requisição (o bloco automático + a frase). */
@@ -524,6 +540,225 @@ class AgentHandlerTest extends TestCase
         $this->assertSame('HTML', $this->dadosDe($bot, 'sendMessage', 1)['parse_mode']);
         $this->assertSame(1, PendingAction::query()->count());
         $this->dominioIntacto();
+    }
+
+    // ---------------------------------------------------------------------
+    // memória da conversa (F3-07)
+    // ---------------------------------------------------------------------
+
+    public function test_a_segunda_mensagem_leva_a_primeira_como_historico(): void
+    {
+        $this->modelo($this->texto('A Beatriz deve R$ 100,00.'), $this->texto('A Maria não deve nada.'));
+
+        $this->digitar('quanto a Beatriz deve?');
+        $this->digitar('e a Maria?');
+
+        // A 1ª conversa é nova: só o prompt.
+        $this->assertCount(1, $this->mensagensDaApi(0));
+
+        // A 2ª leva o turno anterior (frase crua e resposta) e, por último, a mensagem atual com o bloco automático.
+        $mensagens = $this->mensagensDaApi(1);
+        $this->assertSame(['user', 'assistant', 'user'], array_column($mensagens, 'role'));
+        $this->assertSame('quanto a Beatriz deve?', $mensagens[0]['texto']);
+        $this->assertSame('A Beatriz deve R$ 100,00.', $mensagens[1]['texto']);
+        $this->assertStringContainsString('e a Maria?', $mensagens[2]['texto']);
+        $this->assertStringContainsString('Papel do usuário: admin', $mensagens[2]['texto']);
+    }
+
+    public function test_o_historico_nao_repete_o_bloco_automatico_so_a_mensagem_atual_o_leva(): void
+    {
+        $this->modelo($this->texto('Um.'), $this->texto('Dois.'), $this->texto('Três.'));
+
+        $this->digitar('primeira');
+        $this->digitar('segunda');
+        $this->digitar('terceira');
+
+        $mensagens = $this->mensagensDaApi(2);
+
+        $this->assertCount(5, $mensagens);
+
+        $comBloco = array_keys(array_filter($mensagens, fn (array $m): bool => str_contains($m['texto'], 'CONTEXTO AUTOMÁTICO')));
+        $this->assertSame([4], $comBloco, 'o bloco (data, papel, pendências) só vai na última mensagem');
+        $this->assertSame(['primeira', 'Um.', 'segunda', 'Dois.'], array_column(array_slice($mensagens, 0, 4), 'texto'));
+    }
+
+    public function test_o_turno_guardado_e_a_frase_crua_e_a_resposta_que_a_pessoa_leu(): void
+    {
+        $this->modelo($this->texto('A Beatriz deve **R$ 100,00** em `janeiro`.'));
+
+        $this->digitar('saldo da Beatriz');
+
+        $turno = ConversationTurn::query()->sole();
+
+        $this->assertSame('saldo da Beatriz', $turno->user_text, 'sem o bloco automático');
+        $this->assertSame('A Beatriz deve R$ 100,00 em janeiro.', $turno->assistant_text, 'sem Markdown, como a pessoa leu');
+        $this->assertSame((int) $this->autor->getKey(), (int) $turno->telegram_user_id);
+        $this->assertSame($this->autor->telegram_id, $turno->chat_id);
+    }
+
+    public function test_lancar_e_depois_corrigir_com_uma_frase_solta_o_fluxo_da_conversa(): void
+    {
+        // O modelo (de mentira) cita o id da proposta na correção, como faria lendo o bloco automático; o id só existe
+        // depois da 1ª mensagem, por isso a resposta é calculada na hora (4 chamadas à API: 2 por mensagem).
+        $chamadas = 0;
+        Http::fake(['api.anthropic.com/*' => function () use (&$chamadas) {
+            $chamadas++;
+
+            return Http::response(match ($chamadas) {
+                1 => $this->pedidoDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]]),
+                2 => $this->texto('Pronto: confira a tabela abaixo.'),
+                3 => $this->pedidoDeTool('revise_proposal', ['id' => (string) PendingAction::query()->sole()->getKey(), 'first_period' => '2027-03']),
+                default => $this->texto('Corrigido.'),
+            });
+        }]);
+
+        $this->digitar('lance 10 reais para a Beatriz no Nubank, janeiro de 2027', ids: [9001, self::MENSAGEM_DO_PREVIEW]);
+
+        $pendencia = PendingAction::query()->sole();
+
+        $bot = $this->digitar('muda para março', ids: [9002]);
+
+        // A requisição da correção: o turno do "lance…" como histórico e, na mensagem atual, a proposta aberta no bloco.
+        $mensagens = $this->mensagensDaApi(2);
+        $this->assertSame(['user', 'assistant', 'user'], array_column($mensagens, 'role'));
+        $this->assertSame('lance 10 reais para a Beatriz no Nubank, janeiro de 2027', $mensagens[0]['texto']);
+        $this->assertSame('Pronto: confira a tabela abaixo.', $mensagens[1]['texto']);
+        $this->assertStringContainsString((string) $pendencia->getKey(), $mensagens[2]['texto']);
+        $this->assertStringContainsString('muda para março', $mensagens[2]['texto']);
+
+        // A correção edita a mesma proposta (não nasceu outra) e os dois turnos ficam guardados.
+        $this->assertSame(1, PendingAction::query()->count());
+        $this->assertSame('2027-03', $pendencia->fresh()->payload['purchases'][0]['first_period']);
+        $this->assertSame(['lance 10 reais para a Beatriz no Nubank, janeiro de 2027', 'muda para março'], ConversationTurn::query()->orderBy('id')->pluck('user_text')->all());
+        $this->assertContains('editMessageText', $this->metodos($bot));
+        $this->dominioIntacto();
+    }
+
+    public function test_quando_so_a_tabela_respondeu_fica_a_nota_no_historico(): void
+    {
+        $this->modelo(
+            $this->pedidoDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]]),
+            $this->mensagemDaApi([['type' => 'text', 'text' => '']]),
+        );
+
+        $this->digitar('lance 10 reais para a Beatriz no Nubank, janeiro de 2027');
+
+        $turno = ConversationTurn::query()->sole();
+        $this->assertSame('lance 10 reais para a Beatriz no Nubank, janeiro de 2027', $turno->user_text);
+        $this->assertSame(ConversationMemory::PROPOSAL_NOTE, $turno->assistant_text);
+    }
+
+    public function test_falha_depois_de_propor_guarda_o_aviso_que_a_pessoa_leu(): void
+    {
+        Exceptions::fake();
+        Http::fake(['api.anthropic.com/*' => Http::sequence()
+            ->push($this->pedidoDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]]))
+            ->push(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529),
+        ]);
+
+        $this->digitar('lance 10 reais para a Beatriz no Nubank');
+
+        $this->assertSame(AgentHandler::AFTER_PARTIAL, ConversationTurn::query()->sole()->assistant_text);
+    }
+
+    public function test_erro_sem_proposta_nao_vira_memoria(): void
+    {
+        Exceptions::fake();
+        Http::fake(['api.anthropic.com/*' => Http::response(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529)]);
+
+        $this->digitar('quanto a Beatriz deve?');
+
+        $this->assertSame(0, ConversationTurn::query()->count(), 'a pessoa vai repetir o pedido; a frase de erro não ajuda o modelo');
+    }
+
+    public function test_viewer_recusado_e_resposta_vazia_sem_proposta_tambem_nao_viram_memoria(): void
+    {
+        $this->modelo($this->pedidoDeTool('propose_movements', ['items' => [$this->compraDoExemplo()]]));
+        $this->digitar('lance 10 reais para a Beatriz', usuario: self::VIEWER);
+
+        FinanceAgent::fake(['']);
+        $this->digitar('faz alguma coisa');
+
+        $this->assertSame(0, ConversationTurn::query()->count());
+    }
+
+    public function test_comando_desconhecido_nao_vira_memoria(): void
+    {
+        FinanceAgent::fake()->preventStrayPrompts();
+
+        $this->digitar('/coisa', digitando: false);
+
+        $this->assertSame(0, ConversationTurn::query()->count());
+    }
+
+    public function test_a_conversa_de_uma_pessoa_nao_aparece_para_a_outra(): void
+    {
+        $this->modelo($this->texto('Segredo do admin: a Beatriz deve R$ 100,00.'), $this->texto('A Maria não deve nada.'));
+
+        $this->digitar('quanto a Beatriz deve?');
+        $this->digitar('e a Maria?', usuario: self::VIEWER);
+
+        $mensagens = $this->mensagensDaApi(1);
+
+        $this->assertCount(1, $mensagens, 'o viewer começa sem histórico');
+        $this->assertStringNotContainsString('Segredo do admin', $mensagens[0]['texto']);
+    }
+
+    public function test_so_os_ultimos_turnos_da_janela_voltam_ao_modelo(): void
+    {
+        config(['financeiro.ai.history_turns' => 2]);
+        $this->modelo($this->texto('r1'), $this->texto('r2'), $this->texto('r3'), $this->texto('r4'));
+
+        foreach (['p1', 'p2', 'p3', 'p4'] as $frase) {
+            $this->digitar($frase);
+        }
+
+        $mensagens = $this->mensagensDaApi(3);
+
+        $this->assertCount(5, $mensagens);
+        $this->assertSame(['p2', 'r2', 'p3', 'r3'], array_column(array_slice($mensagens, 0, 4), 'texto'));
+    }
+
+    public function test_conversa_antiga_demais_comeca_do_zero(): void
+    {
+        $this->modelo($this->texto('Um.'), $this->texto('Dois.'));
+
+        $this->digitar('primeira');
+        $this->travel(3)->hours();
+        $this->digitar('segunda');
+
+        $this->assertCount(1, $this->mensagensDaApi(1), 'três horas depois, "hoje" e "essa" já não apontam para o que foi dito');
+    }
+
+    public function test_com_a_memoria_desligada_nada_volta_nem_e_guardado(): void
+    {
+        config(['financeiro.ai.history_turns' => 0]);
+        $this->modelo($this->texto('Um.'), $this->texto('Dois.'));
+
+        $this->digitar('primeira');
+        $this->digitar('segunda');
+
+        $this->assertCount(1, $this->mensagensDaApi(1));
+        $this->assertSame(0, ConversationTurn::query()->count());
+    }
+
+    public function test_falha_na_memoria_nao_impede_a_resposta_e_e_reportada(): void
+    {
+        Exceptions::fake();
+        $this->modelo($this->texto('A Beatriz não deve nada.'));
+
+        DB::listen(function ($consulta): void {
+            if (str_contains($consulta->sql, 'conversation_turns')) {
+                throw new RuntimeException('a tabela da memória quebrou');
+            }
+        });
+
+        $bot = $this->digitar('quanto a Beatriz deve?');
+
+        // Sem memória a conversa segue: a pessoa recebe a resposta do modelo, sem frase de erro.
+        $this->assertSame(['A Beatriz não deve nada.'], $this->textosEnviados($bot));
+        Http::assertSentCount(1);
+        Exceptions::assertReported(RuntimeException::class);
     }
 
     // ---------------------------------------------------------------------

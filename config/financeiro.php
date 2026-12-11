@@ -69,6 +69,10 @@ return [
         // se o processo morrer sem soltá-la; `lock_wait_seconds`, quanto a mensagem seguinte espera antes de desistir.
         'lock_seconds' => (int) env('FINANCEIRO_AGENT_LOCK_SECONDS', 180),
         'lock_wait_seconds' => (int) env('FINANCEIRO_AGENT_LOCK_WAIT_SECONDS', 20),
+        // Memória da conversa (F3-07): quantos turnos (frase da pessoa + resposta) voltam ao modelo e até quando (minutos);
+        // o que é mais velho não entra, porque "hoje" e "essa" já não apontam para o que foi dito. 0 turnos desliga.
+        'history_turns' => (int) env('FINANCEIRO_AGENT_HISTORY_TURNS', 10),
+        'history_minutes' => (int) env('FINANCEIRO_AGENT_HISTORY_MINUTES', 120),
     ],
 
     /*

@@ -1,58 +1,143 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Financeiro
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Bot de Telegram, com IA, para controlar **dívidas a receber**: cadastra devedores, categorias e origens (cartões, bancos), lança compras e parcelas, consulta saldos e gera relatórios em PDF e XLSX, tudo por conversa em português. A IA **só propõe**; quem grava no banco é o código, depois de você tocar em ✅.
 
-## About Laravel
+> A descrição completa, a arquitetura, as regras de negócio e o histórico de decisões estão no [`PROJETO.md`](PROJETO.md).
+> Este arquivo é só a **operação**: instalar, subir, parar, atualizar, ler logs, fazer e restaurar backup.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+⚠️ **O repositório é público.** Nunca versione `.env`, dump, backup nem relatório gerado: eles têm nomes e valores reais (o `.gitignore` já cobre `.env`, `*.sql`, `*.sql.gz` e `storage/backups/`; confira o `git status` antes de cada commit).
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## O que precisa
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **PHP 8.3 ou mais** com as extensões `pcntl` (o bot só para com graça por causa dela), `pdo_mysql`, `mbstring`, `bcmath`, `intl`, `dom` e `json`. Confira qual é o `php` do seu terminal: `php -v`.
+- **MySQL 8** e o cliente `mysqldump` (pacote `mysql-client`).
+- **Composer**.
+- **systemd**, para o bot e o agendador subirem sozinhos. No WSL, ligue em `/etc/wsl.conf` (`[boot]` e `systemd=true`) e reinicie o WSL.
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Primeira instalação
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone git@github.com:For-Davi/financeiro.git && cd financeiro
+composer install
+cp .env.example .env && php artisan key:generate
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Crie os bancos e o usuário dedicado no MySQL (troque a senha; **não** use o `root`):
 
-## Contributing
+```sql
+CREATE DATABASE financeiro      CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE financeiro_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE USER 'financeiro'@'localhost' IDENTIFIED BY 'uma-senha-forte';
+GRANT ALL ON financeiro.*      TO 'financeiro'@'localhost';
+GRANT ALL ON financeiro_test.* TO 'financeiro'@'localhost';
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Preencha o `.env` (cada variável está comentada no `.env.example`): `DB_*`, `TELEGRAM_TOKEN` (do @BotFather), `TELEGRAM_ALLOWED_IDS` e `TELEGRAM_ADMIN_IDS` (seu ID numérico; o comando `/meuid` do bot responde o seu), `ANTHROPIC_API_KEY`. Depois:
 
-## Code of Conduct
+```bash
+php artisan migrate
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Para trazer os dados do sistema antigo (`dalle-cost`), veja a seção 10 do `PROJETO.md` (`legacy:import` e `legacy:reconcile`).
 
-## Security Vulnerabilities
+## Subir, parar e acompanhar
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+São **dois serviços**, e os dois são necessários:
 
-## License
+| Serviço | Faz | Sem ele |
+|---|---|---|
+| `financeiro-bot` | `php artisan nutgram:run`: recebe as mensagens do Telegram | o bot não responde |
+| `financeiro-scheduler` | `php artisan schedule:work`: `pending:expire` a cada minuto e o backup às 03:00 | propostas não expiram e **não há backup** |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Em produção (systemd)
+
+```bash
+deploy/install-systemd.sh --dry-run   # ensaio: gera e confere os arquivos, sem sudo e sem instalar nada
+deploy/install-systemd.sh             # instala, habilita no boot e inicia (pede a senha do sudo)
+```
+
+O script descobre o seu usuário, a pasta do projeto e o **PHP em uso** (e recusa um PHP abaixo de 8.3 ou sem as extensões), gera os serviços a partir de `deploy/systemd/*.template` e instala em `/etc/systemd/system`. O `systemd-analyze` pode comentar unidades alheias do sistema (como `netplan` e `snapd`): isso não é do Financeiro.
+
+⚠️ **Pare qualquer `php artisan nutgram:run` aberto num terminal antes de iniciar o serviço** (Ctrl+C). Dois bots com o mesmo token brigam: o Telegram responde `409 Conflict`. Se o script achar um, ele instala o serviço mas **não o inicia**, e diz como iniciar depois (`sudo systemctl start financeiro-bot`).
+
+| Para | Comando |
+|---|---|
+| Ver se estão de pé | `systemctl status financeiro-bot financeiro-scheduler` |
+| Acompanhar o bot ao vivo | `journalctl -u financeiro-bot -f` |
+| Só avisos e erros da última hora | `journalctl -u financeiro-bot -u financeiro-scheduler -p warning --since "1 hour ago"` |
+| Parar | `sudo systemctl stop financeiro-bot financeiro-scheduler` |
+| Reiniciar | `sudo systemctl restart financeiro-bot financeiro-scheduler` |
+| Não subir mais no boot | `sudo systemctl disable financeiro-bot financeiro-scheduler` |
+| Remover os serviços | `deploy/install-systemd.sh --uninstall` (não toca no projeto nem no banco) |
+
+Se o MySQL ou a rede ainda não estiverem de pé, o serviço tenta de novo a cada 5 segundos, sem desistir.
+
+### Em desenvolvimento (sem systemd)
+
+Dois terminais abertos, no projeto: `php artisan nutgram:run` e `php artisan schedule:work`.
+
+## Atualizar
+
+```bash
+git pull --ff-only
+composer install --no-interaction
+php artisan migrate --force
+sudo systemctl restart financeiro-bot financeiro-scheduler
+```
+
+O reinício é **obrigatório**: os dois processos ficam o tempo todo na memória e só leem o código e o `.env` quando sobem. Depois, mande `/ajuda` ao bot para conferir que ele voltou.
+
+## Logs
+
+- **Os serviços** escrevem no journal do systemd (`journalctl`, acima), que ele mesmo gira e limita.
+- **A aplicação** escreve em `storage/logs/laravel-AAAA-MM-DD.log`, **um arquivo por dia, guardando 14** (`LOG_STACK=daily` e `LOG_DAILY_DAYS=14` no `.env`). Um `.env` antigo com `LOG_STACK=single` cresce sem limite: troque.
+- Eventos úteis para procurar: `backup.falhou` (o backup não foi feito) e `telegram.chamada_falhou` (o Telegram recusou um envio).
+
+```bash
+grep -h 'backup.falhou' storage/logs/laravel-*.log
+```
+
+Um log pode ter nomes e valores: não o cole inteiro em lugar público.
+
+## Backup e restauração
+
+O agendador faz o backup **todo dia às 03:00** (`FINANCEIRO_BACKUP_TIME`): `php artisan db:backup`, que também pode ser rodado à mão. Fica em `storage/backups/mysql/banco-AAAAMMDD-HHMMSS.sql.gz` (pasta `0700`, arquivos `0600`), conferido antes de ganhar o nome final. Guarda os **14 mais recentes e o último de cada um dos 6 meses mais novos**; só apaga os antigos depois de um novo dar certo (`FINANCEIRO_BACKUP_KEEP_LAST`, `FINANCEIRO_BACKUP_KEEP_MONTHLY`).
+
+Para ver se está em dia: `ls -lt storage/backups/mysql | head -3`.
+
+**Restaurar** (apaga e recria o banco inteiro, inclusive o que foi gravado depois do backup; **pare o bot antes**):
+
+```bash
+sudo systemctl stop financeiro-bot financeiro-scheduler
+gunzip -c storage/backups/mysql/financeiro-AAAAMMDD-HHMMSS.sql.gz | mysql -u financeiro -p financeiro
+sudo systemctl start financeiro-bot financeiro-scheduler
+```
+
+⚠️ **O backup fica no mesmo disco do banco.** Ele protege de apagão de dados e de erro, mas **não de perder a máquina**: copie a pasta `storage/backups/mysql` para outro lugar (outro computador, nuvem) de vez em quando. Ela tem dados reais.
+
+## Quando algo dá errado
+
+| Sintoma | Causa provável | O que fazer |
+|---|---|---|
+| O bot não responde nem ao `/ajuda` | serviço parado, ou o WSL foi desligado | `systemctl status financeiro-bot`; `journalctl -u financeiro-bot -n 50` |
+| `409 Conflict: terminated by other getUpdates request` | dois `nutgram:run` com o mesmo token | pare o que está num terminal (Ctrl+C) |
+| O serviço reinicia sem parar | MySQL fora, `TELEGRAM_TOKEN` inválido ou uma exceção num handler | `journalctl -u financeiro-bot -n 100` mostra o motivo |
+| Propostas não expiram; não há backup novo | o agendador está parado | `systemctl status financeiro-scheduler`; `php artisan schedule:list` mostra o próximo horário de cada tarefa |
+| O bot diz que atingiu o limite do dia | teto de gasto com IA (`FINANCEIRO_LLM_DAILY_BUDGET_USD`) | `/custo` mostra o gasto; o limite vira à meia-noite; comandos e botões continuam funcionando |
+| `backup.falhou` no log | `mysqldump` falhou, ou a pasta é recusada | rode `php artisan db:backup` e leia a mensagem de erro (ela não mostra a senha) |
+
+## O que vale saber sobre o processo
+
+- **Parar** manda `SIGTERM`: o bot termina a volta atual (até 10 s do long polling mais a mensagem em andamento, que pode esperar a IA por até 60 s) e o systemd só usa `SIGKILL` depois de 90 s.
+- **Subir** processa apenas a **última** mensagem que ficou pendente: o Nutgram descarta as anteriores. Se o bot ficar fora do ar, quem escreveu várias vezes precisa repetir.
+- **Uma exceção num handler derruba o `nutgram:run`**; o systemd o reinicia em 5 s. Um tratamento melhor (avisar o usuário e seguir) está previsto na F4-06 do `PROJETO.md`.
+- No **WSL**, o bot só funciona com o Windows ligado e a distro rodando. Se a distro for encerrada quando você fecha os terminais, mantenha um aberto (ou uma tarefa do Agendador do Windows com `wsl.exe -d <distro> -- sleep infinity`) e confira se os serviços voltam no boot.
+
+## Testes
+
+```bash
+PAO_DISABLE=1 vendor/bin/phpunit --no-progress   # a suíte inteira (banco financeiro_test)
+vendor/bin/pint --test                            # estilo do código
+```
+
+`php artisan ai:eval` chama a API da Anthropic de verdade e **gasta dinheiro** (só roda em banco terminado em `_test` ou `_eval`).

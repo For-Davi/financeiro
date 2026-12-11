@@ -1,0 +1,30 @@
+# Financeiro: o agendador do Laravel (php artisan schedule:work), como serviço do systemd (PROJETO.md, F4-05).
+# É ele que roda, sozinho: `pending:expire` (a cada minuto: fecha as propostas vencidas) e `db:backup` (todo dia, 03:00).
+# SEM este serviço nada disso acontece.
+# MODELO: os marcadores entre arrobas (usuário, pasta do projeto e PHP) são trocados por deploy/install-systemd.sh.
+# Instalação e comandos: README.md, seção "Subir, parar e acompanhar". Não copie este arquivo à mão.
+
+[Unit]
+Description=Financeiro - agendador (php artisan schedule:work)
+After=network-online.target mysql.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=@PHP@ artisan schedule:work
+Restart=always
+RestartSec=5
+# Parar mata também a tarefa em andamento (o grupo inteiro). É seguro até para o backup: ele grava num arquivo temporário e só
+# renomeia no fim, e a sobra é apagada na próxima execução.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+# stdout e stderr vão para o journal: journalctl -u financeiro-scheduler -f
+SyslogIdentifier=financeiro-scheduler
+
+[Install]
+WantedBy=multi-user.target

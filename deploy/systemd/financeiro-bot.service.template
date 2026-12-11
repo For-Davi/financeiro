@@ -1,0 +1,30 @@
+# Financeiro: o bot do Telegram (php artisan nutgram:run), como serviço do systemd (PROJETO.md, F4-05).
+# MODELO: os marcadores entre arrobas (usuário, pasta do projeto e PHP) são trocados por deploy/install-systemd.sh.
+# Instalação e comandos: README.md, seção "Subir, parar e acompanhar". Não copie este arquivo à mão.
+
+[Unit]
+Description=Financeiro - bot do Telegram (php artisan nutgram:run)
+After=network-online.target mysql.service
+Wants=network-online.target
+# Nunca desiste: se o MySQL ainda não subiu ou a rede caiu, tenta de novo a cada RestartSec. (Sem isto o systemd para de
+# tentar depois de 5 falhas em 10 s.) Uma exceção num handler derruba o nutgram:run; é este Restart que o põe de volta.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=@PHP@ artisan nutgram:run
+Restart=always
+RestartSec=5
+# O Nutgram trata SIGTERM terminando a volta atual: o long polling (10 s) e a mensagem que estiver em andamento, que pode
+# esperar a IA por até 60 s. Por isso a espera de 90 s antes do SIGKILL.
+KillSignal=SIGTERM
+TimeoutStopSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+# stdout e stderr vão para o journal: journalctl -u financeiro-bot -f
+SyslogIdentifier=financeiro-bot
+
+[Install]
+WantedBy=multi-user.target

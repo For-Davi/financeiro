@@ -40,6 +40,17 @@ php artisan migrate
 
 Para trazer os dados do sistema antigo (`dalle-cost`), veja a seção 10 do `PROJETO.md` (`legacy:import` e `legacy:reconcile`).
 
+## Painel web (em construção, Fase 6)
+
+O painel é Laravel + Inertia + React, no mesmo projeto e no mesmo banco do bot. **Não há cadastro aberto**: o primeiro administrador nasce de um seeder e os demais são criados por ele.
+
+1. Monte as telas: `npm ci && npm run build` (para desenvolver, `npm run dev` junto de `php artisan serve`).
+2. No `.env`, preencha `FINANCEIRO_ADMIN_NAME`, `FINANCEIRO_ADMIN_EMAIL` e `FINANCEIRO_ADMIN_PASSWORD` (12 caracteres ou mais, com letra e número).
+3. Rode `php artisan migrate` e depois `php artisan db:seed --class=AdminUserSeeder`.
+4. **Apague `FINANCEIRO_ADMIN_PASSWORD` do `.env`**: o seeder só usa a senha para criar a conta. Rodar de novo é seguro: se o e-mail já existe, nada muda (nem a senha).
+
+Quem digita a senha errada 5 vezes no mesmo minuto (mesmo e-mail e mesmo IP) fica barrado até o minuto acabar. Conta desativada não entra, e perde a sessão na próxima tela.
+
 ## Subir, parar e acompanhar
 
 São **dois serviços**, e os dois são necessários:

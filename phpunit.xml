@@ -39,5 +39,9 @@
         <env name="FINANCEIRO_LLM_DAILY_BUDGET_USD" value="1.00"/>
         <!-- Nenhum teste fala com a Anthropic de verdade: a chave real do .env nunca chega aqui. -->
         <env name="ANTHROPIC_API_KEY" value=""/>
+        <!-- Nem o e-mail e a senha reais do administrador do painel (F6-02): os testes que precisam deles definem os próprios. -->
+        <env name="FINANCEIRO_ADMIN_NAME" value="Administrador"/>
+        <env name="FINANCEIRO_ADMIN_EMAIL" value=""/>
+        <env name="FINANCEIRO_ADMIN_PASSWORD" value=""/>
     </php>
 </phpunit>

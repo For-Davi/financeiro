@@ -13,12 +13,12 @@ use Laravel\Fortify\Features;
 use Tests\TestCase;
 
 /**
- * F6-01: base do painel web (Inertia + React + Fortify), ainda sem usuários.
+ * F6-01: base do painel web (Inertia + React + Fortify).
  *
  * O que está provado aqui: só entrar, sair e redefinir a senha existem; cadastro,
  * verificação de e-mail, duas etapas e passkeys não; o visitante não passa do login;
- * a sessão mora no banco. O login de verdade (e o limite de tentativas na prática)
- * é da F6-02, quando existir a tabela `users`.
+ * a sessão mora no banco. O login de verdade (usuário, papel, conta desativada e o
+ * limite de tentativas na prática) é da F6-02: `LoginTest` e `AccessMiddlewareTest`.
  */
 class PanelBaseTest extends TestCase
 {
@@ -165,7 +165,8 @@ class PanelBaseTest extends TestCase
         $this->assertTrue(Schema::hasTable('sessions'));
         $this->assertTrue(Schema::hasColumns('sessions', ['id', 'user_id', 'ip_address', 'user_agent', 'payload', 'last_activity']));
 
-        // A tabela `users` só nasce na F6-02: até lá a sessão não pode depender dela.
+        // Como no Laravel padrão, a sessão guarda o `user_id` sem chave estrangeira: usuário nunca é apagado
+        // (só desativado) e uma sessão de visitante (user_id nulo) também mora ali.
         $this->assertSame([], Schema::getForeignKeys('sessions'));
     }
 }

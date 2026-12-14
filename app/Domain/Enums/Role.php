@@ -3,8 +3,10 @@
 namespace App\Domain\Enums;
 
 /**
- * Papel de quem fala com o bot. A autoridade é o .env (config/financeiro.php),
- * não o banco: a tabela telegram_users é só registro.
+ * Papel de quem fala com o bot e de quem entra no painel web: os mesmos dois (admin faz
+ * tudo; viewer só consulta e exporta). No bot a autoridade é o .env (config/financeiro.php),
+ * não o banco: a tabela telegram_users é só registro. No painel o papel mora na coluna
+ * `role` da tabela `users` (F6-02).
  */
 enum Role: string
 {

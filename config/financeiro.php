@@ -60,6 +60,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Painel web: primeiro administrador (F6-02)
+    |--------------------------------------------------------------------------
+    |
+    | Só o `AdminUserSeeder` lê isto, e só para CRIAR o primeiro administrador.
+    | 🔒 E-mail e senha vêm do .env e nunca do código (o repositório é público).
+    | Depois da primeira execução, apague FINANCEIRO_ADMIN_PASSWORD do .env:
+    | a senha em texto puro não precisa ficar guardada ali.
+    |
+    */
+
+    'panel' => [
+        'admin' => [
+            'name' => (string) env('FINANCEIRO_ADMIN_NAME', 'Administrador'),
+            'email' => (string) env('FINANCEIRO_ADMIN_EMAIL', ''),
+            'password' => (string) env('FINANCEIRO_ADMIN_PASSWORD', ''),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Camada de IA
     |--------------------------------------------------------------------------
     |

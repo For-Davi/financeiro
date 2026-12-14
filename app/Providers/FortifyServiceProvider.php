@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -24,7 +27,44 @@ class FortifyServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureViews();
+        $this->configureAuthentication();
         $this->configureRateLimiting();
+    }
+
+    /**
+     * 🔒 Quem pode entrar: e-mail e senha certos E conta não desativada.
+     *
+     * Falhou por qualquer motivo (e-mail que não existe, senha errada, conta desativada), a resposta é a mesma:
+     * quem tenta de fora não descobre quais e-mails têm conta. Para o tempo de resposta também não denunciar, o
+     * e-mail inexistente paga uma conta de hash do mesmo custo da conferência da senha.
+     */
+    private function configureAuthentication(): void
+    {
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $email = $request->string(Fortify::username())->trim()->lower()->toString();
+            $senha = $request->string('password')->toString();
+
+            $user = User::query()->where('email', $email)->first();
+
+            if ($user === null) {
+                Hash::make($senha);
+
+                return null;
+            }
+
+            if (! Hash::check($senha, $user->password)) {
+                return null;
+            }
+
+            if ($user->isDisabled()) {
+                // Só o id: o e-mail e a senha de quem tenta nunca vão para o log.
+                Log::warning('painel.login_recusado', ['user_id' => $user->id, 'motivo' => 'desativado']);
+
+                return null;
+            }
+
+            return $user;
+        });
     }
 
     private function configureViews(): void

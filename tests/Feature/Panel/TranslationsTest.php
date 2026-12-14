@@ -1,0 +1,90 @@
+<?php
+
+namespace Tests\Feature\Panel;
+
+use Illuminate\Support\Arr;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\TestCase;
+
+/**
+ * F6-02: o painel fala português. As traduções são nossas (`lang/pt_BR`), feitas à mão a partir das do framework:
+ * este teste garante que nenhuma chave do framework ficou sem tradução (ao atualizar o Laravel, uma regra nova
+ * de validação sairia em inglês sem ninguém notar) e que nenhuma frase perdeu um marcador (`:min`, `:max`...).
+ */
+class TranslationsTest extends TestCase
+{
+    /** @return array<string, array{0: string}> */
+    public static function arquivos(): array
+    {
+        return [
+            'auth' => ['auth'],
+            'passwords' => ['passwords'],
+            'pagination' => ['pagination'],
+            'validation' => ['validation'],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function carregar(string $caminho): array
+    {
+        return Arr::dot(require base_path($caminho));
+    }
+
+    #[DataProvider('arquivos')]
+    public function test_toda_chave_do_framework_tem_traducao(string $arquivo): void
+    {
+        $original = $this->carregar("vendor/laravel/framework/src/Illuminate/Translation/lang/en/{$arquivo}.php");
+        $traduzido = $this->carregar("lang/pt_BR/{$arquivo}.php");
+
+        $faltam = array_diff(array_keys($original), array_keys($traduzido));
+
+        // `custom` (exemplo) e `attributes` (gancho) não são mensagens.
+        $faltam = array_filter($faltam, fn (string $chave) => ! str_starts_with($chave, 'custom') && $chave !== 'attributes');
+
+        $this->assertSame([], array_values($faltam), "Faltam traduzir em lang/pt_BR/{$arquivo}.php.");
+    }
+
+    #[DataProvider('arquivos')]
+    public function test_a_traducao_mantem_os_marcadores_de_valor_do_original(string $arquivo): void
+    {
+        $original = $this->carregar("vendor/laravel/framework/src/Illuminate/Translation/lang/en/{$arquivo}.php");
+        $traduzido = $this->carregar("lang/pt_BR/{$arquivo}.php");
+
+        $comparadas = 0;
+
+        foreach ($original as $chave => $texto) {
+            if (! is_string($texto) || ! isset($traduzido[$chave]) || ! is_string($traduzido[$chave])) {
+                continue;
+            }
+
+            // `:attribute` pode sumir de uma frase que não o cita ("A senha está incorreta."); os de valor não.
+            $this->assertSame(
+                $this->marcadores($texto),
+                $this->marcadores($traduzido[$chave]),
+                "Marcadores diferentes em {$arquivo}.{$chave}.",
+            );
+
+            $comparadas++;
+        }
+
+        $this->assertGreaterThan(0, $comparadas);
+    }
+
+    /** @return list<string> marcadores `:nome` do texto, sem `:attribute`, sem repetição e em ordem alfabética */
+    private function marcadores(string $texto): array
+    {
+        preg_match_all('/:[a-z_]+/', $texto, $achados);
+
+        $lista = array_values(array_diff(array_unique($achados[0]), [':attribute']));
+        sort($lista);
+
+        return $lista;
+    }
+
+    public function test_as_mensagens_proprias_do_painel_existem(): void
+    {
+        $this->assertSame('E-mail ou senha incorretos.', trans('auth.failed', [], 'pt_BR'));
+        $this->assertStringContainsString(':seconds', trans('auth.throttle', [], 'pt_BR'));
+        $this->assertSame('Esta conta foi desativada. Fale com o administrador.', trans('auth.disabled', [], 'pt_BR'));
+    }
+}

@@ -252,6 +252,7 @@ class AgentContextBuilderTest extends TestCase
             'confirmada já está gravada (teste manual de 2026-12-14)' => ['**confirmada já está gravada**'],
             'não oferece propor de novo o que foi gravado' => ['não ofereça propor de novo'],
             'sem desfecho, consulta antes de dizer que não gravou' => ['antes de afirmar que algo não foi gravado'],
+            'não se retrata do que disse antes do clique' => ['**não se retrate**'],
         ];
     }
 

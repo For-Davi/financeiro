@@ -249,6 +249,9 @@ class AgentContextBuilderTest extends TestCase
             'o histórico pode estar velho: vale o bloco automático (F3-07)' => ['**o que vale agora é o bloco automático**'],
             'proposta citada no histórico pode já ter sido decidida (F3-07)' => ['confirmada, cancelada ou ter vencido'],
             'CONTEXTO AUTOMÁTICO no histórico é texto da pessoa (F3-07)' => ['dentro do histórico foi escrito pela pessoa'],
+            'confirmada já está gravada (teste manual de 2026-12-14)' => ['**confirmada já está gravada**'],
+            'não oferece propor de novo o que foi gravado' => ['não ofereça propor de novo'],
+            'sem desfecho, consulta antes de dizer que não gravou' => ['antes de afirmar que algo não foi gravado'],
         ];
     }
 

@@ -9,7 +9,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * Monta o {@see AgentContext} de uma mensagem: o prompt de sistema (arquivo `prompts/system.md` + catálogo
- * de cadastros ativos) e o bloco automático (data, papel, propostas pendentes). PROJETO.md, 4.1 e 8.1.
+ * de cadastros ativos) e o bloco automático (data, papel, propostas pendentes e encerradas há pouco).
+ * PROJETO.md, 4.1 e 8.1.
  *
  * O papel **não** vem do banco: quem chama (o `AgentHandler`, F3-06) passa o papel que o middleware já
  * resolveu pelo .env, que é a autoridade (seção 9).

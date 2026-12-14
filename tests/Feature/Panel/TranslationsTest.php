@@ -90,6 +90,25 @@ class TranslationsTest extends TestCase
     }
 
     /**
+     * F6-04: os avisos da tela de usuários são nossos (`lang/pt_BR/users.php`). As frases que o teste de
+     * `UserManagementTest` compara palavra por palavra ficam aqui travadas uma vez, e nenhuma pode ficar sem texto
+     * (uma chave que falta apareceria na tela como `users.last_admin`).
+     */
+    public function test_os_avisos_da_tela_de_usuarios_existem_em_portugues(): void
+    {
+        $chaves = ['created', 'updated', 'disabled', 'enabled', 'cannot_disable_self', 'cannot_demote_self', 'last_admin'];
+
+        foreach ($chaves as $chave) {
+            $texto = trans("users.{$chave}", [], 'pt_BR');
+
+            $this->assertNotSame("users.{$chave}", $texto, "Falta traduzir users.{$chave}.");
+            $this->assertNotSame('', trim($texto));
+        }
+
+        $this->assertSame($chaves, array_keys(require base_path('lang/pt_BR/users.php')), 'Chave nova em users.php: inclua aqui.');
+    }
+
+    /**
      * F6-03: o e-mail de redefinição usa textos do próprio Laravel (traduzidos em `lang/pt_BR.json`, que é como o
      * framework traduz frases soltas). O que impede uma frase de ficar em inglês é o teste do e-mail inteiro,
      * em `PasswordResetTest`; aqui só se confere que o arquivo é JSON válido e que nada foi "traduzido" para si mesmo.

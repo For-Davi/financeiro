@@ -1,5 +1,5 @@
-import { Link } from '@inertiajs/react';
-import { LayoutGrid } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { LayoutGrid, Users } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,9 +13,10 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
 
-// Cada tarefa da Fase 6 acrescenta o seu item aqui (usuários, devedores, lançamentos…).
+// Cada tarefa da Fase 6 acrescenta o seu item aqui (devedores, lançamentos…).
 const mainNavItems: NavItem[] = [
     {
         title: 'Painel',
@@ -24,7 +25,22 @@ const mainNavItems: NavItem[] = [
     },
 ];
 
+// Só o administrador vê (o servidor barra com 403 de qualquer jeito: `role:admin` em `routes/web.php`).
+const adminNavItems: NavItem[] = [
+    {
+        title: 'Usuários',
+        href: usersIndex(),
+        icon: Users,
+    },
+];
+
 export function AppSidebar() {
+    const { auth } = usePage().props;
+    const navItems =
+        auth.user.role === 'admin'
+            ? [...mainNavItems, ...adminNavItems]
+            : mainNavItems;
+
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
@@ -40,7 +56,7 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={mainNavItems} />
+                <NavMain items={navItems} />
             </SidebarContent>
 
             <SidebarFooter>

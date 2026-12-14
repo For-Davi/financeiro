@@ -161,6 +161,10 @@ class PasswordResetTest extends TestCase
      */
     public function test_pedir_de_novo_antes_de_60_segundos_responde_igual_e_so_manda_um_e_mail(): void
     {
+        // Relógio congelado: a margem de 1 segundo (60 do broker x 61 da viagem) não pode depender do relógio real.
+        // Este teste e o do 6º pedido falharam uma vez cada e passaram ao repetir; a causa provável (não provada) é
+        // um salto do relógio do WSL2 no meio do teste.
+        $this->freezeSecond();
         Notification::fake();
         $user = $this->usuario();
 
@@ -501,6 +505,8 @@ class PasswordResetTest extends TestCase
      */
     public function test_o_sexto_pedido_de_link_no_minuto_e_barrado_na_propria_tela(): void
     {
+        // Relógio congelado pelo mesmo motivo do teste de "60 segundos" acima (margem de 1 segundo na viagem de 61).
+        $this->freezeSecond();
         Notification::fake();
         $user = $this->usuario();
 

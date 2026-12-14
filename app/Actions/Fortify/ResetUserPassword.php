@@ -2,8 +2,8 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\Users\RevokeSessions;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -40,18 +40,7 @@ class ResetUserPassword implements ResetsUserPasswords
 
         $user->forceFill(['password' => $input['password']])->save();
 
-        $this->encerrarSessoes($user);
-    }
-
-    /**
-     * Quem roubou a sessão (ou esqueceu um navegador aberto) perde o acesso junto com a senha antiga. Só faz efeito
-     * com `SESSION_DRIVER=database` (o do painel, F6-01); com outro driver não há tabela com `user_id` para limpar.
-     */
-    private function encerrarSessoes(User $user): void
-    {
-        DB::connection(config('session.connection'))
-            ->table(config('session.table', 'sessions'))
-            ->where('user_id', $user->getKey())
-            ->delete();
+        // Quem roubou a sessão (ou esqueceu um navegador aberto) perde o acesso junto com a senha antiga.
+        app(RevokeSessions::class)->handle($user);
     }
 }

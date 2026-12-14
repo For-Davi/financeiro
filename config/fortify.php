@@ -1,0 +1,48 @@
+<?php
+
+use Laravel\Fortify\Features;
+
+/*
+|--------------------------------------------------------------------------
+| Laravel Fortify — painel web (Fase 6)
+|--------------------------------------------------------------------------
+|
+| Só login, logout e redefinição de senha por e-mail. Não há cadastro aberto
+| (quem cria usuários é o administrador, F6-04), nem verificação de e-mail,
+| duas etapas ou passkeys. Para ligar qualquer um deles é preciso decidir de
+| novo: cada recurso traz rotas e telas que hoje não existem.
+|
+*/
+
+return [
+
+    'guard' => 'web',
+
+    'passwords' => 'users',
+
+    'username' => 'email',
+
+    'email' => 'email',
+
+    'lowercase_usernames' => true,
+
+    'home' => '/dashboard',
+
+    'prefix' => '',
+
+    'domain' => null,
+
+    'middleware' => ['web'],
+
+    // O limitador `login` é definido no FortifyServiceProvider.
+    'limiters' => [
+        'login' => 'login',
+    ],
+
+    'views' => true,
+
+    'features' => [
+        Features::resetPasswords(),
+    ],
+
+];

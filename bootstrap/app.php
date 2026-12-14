@@ -32,17 +32,24 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // 🔒 Estourou o limite de tentativas de login: em vez da página crua de erro 429, a mesma tela de login com o
-        // aviso no campo do e-mail (é o que o Fortify faz com o limitador dele, que o `throttle:login` substitui).
+        // 🔒 Estourou o limite de tentativas (login, pedido do link de redefinição, gravação da senha nova): em vez da
+        // página crua de erro 429, a mesma tela com o aviso no campo do e-mail (é o que o Fortify faz com o limitador
+        // dele, que o `throttle:login` substitui). Qualquer outra rota segue com o 429 de sempre.
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
-            if (! $request->routeIs('login.store')) {
+            [$volta, $mensagem] = match (true) {
+                $request->routeIs('login.store') => [redirect()->route('login'), 'auth.throttle'],
+                $request->routeIs('password.email', 'password.update') => [back(), 'passwords.limite'],
+                default => [null, null],
+            };
+
+            if ($volta === null) {
                 return null;
             }
 
             $segundos = max(1, (int) ($e->getHeaders()['Retry-After'] ?? 60));
 
-            return redirect()->route('login')->withErrors([
-                'email' => __('auth.throttle', ['seconds' => $segundos, 'minutes' => (int) ceil($segundos / 60)]),
+            return $volta->withErrors([
+                'email' => __($mensagem, ['seconds' => $segundos, 'minutes' => (int) ceil($segundos / 60)]),
             ]);
         });
 

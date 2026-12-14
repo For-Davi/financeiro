@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Responses\NeutralPasswordResetLinkResponse;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -12,6 +14,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
+use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
@@ -24,11 +27,25 @@ use Laravel\Fortify\Fortify;
  */
 class FortifyServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // 🔒 Pedir o link de redefinição nunca diz se o e-mail tem conta (F6-03). O Fortify registra a resposta dele
+        // antes (provider de pacote vem antes dos da aplicação), então esta vale por cima.
+        $this->app->bind(FailedPasswordResetLinkRequestResponse::class, NeutralPasswordResetLinkResponse::class);
+    }
+
     public function boot(): void
     {
         $this->configureViews();
         $this->configureAuthentication();
+        $this->configurePasswordReset();
         $this->configureRateLimiting();
+    }
+
+    /** Quem grava a senha nova depois de o broker conferir e-mail e token (regras em `ResetUserPassword`). */
+    private function configurePasswordReset(): void
+    {
+        Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
     }
 
     /**
@@ -94,6 +111,19 @@ class FortifyServiceProvider extends ServiceProvider
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
+        });
+
+        // 🔒 Pedir o link e gravar a senha nova: 5 por minuto para cada IP (F6-03). Não entra o e-mail na chave de
+        // propósito: assim o limite não diz nada sobre quem tem conta. O Fortify só deixa pôr middleware em TODAS as
+        // rotas dele (`fortify.middleware`), então o limitador olha o nome da rota e deixa passar as outras.
+        RateLimiter::for('password-reset', function (Request $request) {
+            $rota = $request->route()?->getName();
+
+            if (! in_array($rota, ['password.email', 'password.update'], true)) {
+                return Limit::none();
+            }
+
+            return Limit::perMinute(5)->by($rota.'|'.$request->ip());
         });
     }
 }

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Fortify;
+use Tests\Feature\Panel\Concerns\LeErrosDaSessao;
 use Tests\TestCase;
 
 /**
@@ -23,6 +24,7 @@ use Tests\TestCase;
  */
 class LoginTest extends TestCase
 {
+    use LeErrosDaSessao;
     use RefreshDatabase;
 
     private const FALHA = 'E-mail ou senha incorretos.';
@@ -39,20 +41,6 @@ class LoginTest extends TestCase
     private function entrar(string $email, string $senha): TestResponse
     {
         return $this->from('/login')->post('/login', ['email' => $email, 'password' => $senha]);
-    }
-
-    /**
-     * Os erros que a tela de login receberia, lidos como o `assertSessionHasErrors` do framework lê: `start()` recarrega a
-     * sessão (logo depois da requisição o valor ainda está como array, não como ViewErrorBag).
-     *
-     * @return array<string, list<string>>
-     */
-    private function errosDaSessao(): array
-    {
-        $sessao = $this->app['session.store'];
-        $sessao->start();
-
-        return $sessao->get('errors')->getBag('default')->toArray();
     }
 
     public function test_e_mail_e_senha_certos_entram_e_vao_para_o_painel(): void

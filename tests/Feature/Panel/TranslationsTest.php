@@ -86,5 +86,23 @@ class TranslationsTest extends TestCase
         $this->assertSame('E-mail ou senha incorretos.', trans('auth.failed', [], 'pt_BR'));
         $this->assertStringContainsString(':seconds', trans('auth.throttle', [], 'pt_BR'));
         $this->assertSame('Esta conta foi desativada. Fale com o administrador.', trans('auth.disabled', [], 'pt_BR'));
+        $this->assertStringContainsString(':seconds', trans('passwords.limite', [], 'pt_BR'));
+    }
+
+    /**
+     * F6-03: o e-mail de redefinição usa textos do próprio Laravel (traduzidos em `lang/pt_BR.json`, que é como o
+     * framework traduz frases soltas). O que impede uma frase de ficar em inglês é o teste do e-mail inteiro,
+     * em `PasswordResetTest`; aqui só se confere que o arquivo é JSON válido e que nada foi "traduzido" para si mesmo.
+     */
+    public function test_o_json_do_e_mail_e_valido_e_traduz_cada_frase(): void
+    {
+        $json = json_decode(file_get_contents(base_path('lang/pt_BR.json')), true, flags: JSON_THROW_ON_ERROR);
+
+        $this->assertNotEmpty($json);
+
+        foreach ($json as $original => $traduzido) {
+            $this->assertNotSame($original, $traduzido, "Sem tradução: {$original}");
+            $this->assertSame($this->marcadores($original), $this->marcadores($traduzido), "Marcadores diferentes em: {$original}");
+        }
     }
 }

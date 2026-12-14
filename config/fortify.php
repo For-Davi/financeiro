@@ -32,7 +32,9 @@ return [
 
     'domain' => null,
 
-    'middleware' => ['web'],
+    // `throttle:password-reset` vale para todas as rotas do Fortify, mas só limita o pedido do link e a gravação da
+    // senha nova (o limitador olha o nome da rota; ver o FortifyServiceProvider).
+    'middleware' => ['web', 'throttle:password-reset'],
 
     // O limitador `login` é definido no FortifyServiceProvider.
     'limiters' => [

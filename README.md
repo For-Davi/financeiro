@@ -51,6 +51,16 @@ O painel é Laravel + Inertia + React, no mesmo projeto e no mesmo banco do bot.
 
 Quem digita a senha errada 5 vezes no mesmo minuto (mesmo e-mail e mesmo IP) fica barrado até o minuto acabar. Conta desativada não entra, e perde a sessão na próxima tela.
 
+**Esqueci a senha:** a tela "Esqueci a senha" manda um link por e-mail (vale 60 minutos e só serve uma vez; o pedido seguinte só sai depois de 60 segundos). A resposta é **sempre a mesma**, tenha o e-mail conta ou não, para ninguém descobrir quem usa o painel. Conta desativada não recebe link. Ao redefinir, a pessoa é desconectada de todos os aparelhos. Cada IP pode fazer 5 pedidos e 5 redefinições por minuto.
+
+Em desenvolvimento, `MAIL_MAILER=log` (o padrão do `.env.example`) **não envia e-mail**: o link cai em `storage/logs/laravel-AAAA-MM-DD.log`. Peça o link na tela e procure por ele:
+
+```bash
+grep -h 'reset-password' storage/logs/laravel-*.log | tail -3
+```
+
+⚠️ Esse log guarda o token em texto: nunca o cole em lugar público, e na VPS use `MAIL_MAILER=smtp` (F7).
+
 ## Subir, parar e acompanhar
 
 São **dois serviços**, e os dois são necessários:

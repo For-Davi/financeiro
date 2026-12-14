@@ -96,7 +96,9 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
+            // 🔒 O link vale 60 minutos e só serve uma vez; um teste impede aumentar sem querer (F6-03).
             'expire' => 60,
+            // Um link novo só a cada 60 s por conta. A tela não mostra o "aguarde": responde igual (ver NeutralPasswordResetLinkResponse).
             'throttle' => 60,
         ],
     ],

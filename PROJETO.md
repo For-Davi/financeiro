@@ -921,7 +921,7 @@ FINANCEIRO_HIGH_VALUE=50000
 
 > **Planejada e confirmada pelo Carlos em 2026-12-14.** Pedido: login por e-mail e senha, sem cadastro aberto; primeiro usuário por seeder e os demais criados por ele, já com senha; redefinição de senha por e-mail; dashboard por mês e ano com filtros; CRUD; exportação em PDF/XLSX do que está filtrado. Vem antes da VPS. A Fase 5 é opcional e não bloqueia esta.
 
-**Proposta técnica:** Filament 5 (painel sobre Livewire 4; a documentação pede PHP 8.2+ e Laravel 11.28+, e o CSS já vem compilado, sem Node) no mesmo projeto e no mesmo banco do bot. 🔒 Toda gravação do painel passa pelas mesmas `Domain/Actions` do bot (parcelas, soft delete, arquivamento, auditoria), nunca por Eloquent direto. O painel não chama a IA.
+**Proposta técnica:** Inertia + Tailwind + componentes **shadcn** em **React** (shadcn/ui; escolha do Carlos em 2026-12-14), com login e redefinição de senha pelo **Laravel Fortify**, no mesmo projeto e no mesmo banco do bot. Os kits oficiais são para projeto novo: trazer deles só o necessário. O Sanctum não entra (não faz tela de login nem redefinição de senha; só faria falta com uma API). Precisa de Node para montar as telas. 🔒 Toda gravação do painel passa pelas mesmas `Domain/Actions` do bot (parcelas, soft delete, arquivamento, auditoria), nunca por Eloquent direto. O painel não chama a IA.
 
 **Decidido pelo Carlos (2026-12-14):**
 1. Papéis: `admin` faz tudo e cria usuários; os demais (`viewer`) veem todos os dados e exportam, sem alterar.
@@ -929,14 +929,14 @@ FINANCEIRO_HIGH_VALUE=50000
 3. Filtro por origem ou categoria mostra só lançamentos: recebimento não tem origem nem categoria, então recebido e saldo ficam ocultos.
 4. Nada é apagado de vez: cadastros são arquivados; lançamentos e recebimentos, soft delete; usuários, desativados.
 5. Nome do arquivo: `relatorio_AAAA-MM-DD_HH_mm_ss.pdf` (ou `.xlsx`), no fuso do app.
-6. Visual: o do Filament (login, redefinição de senha, tabelas e filtros prontos), mudando cores e logo.
+6. Visual: componentes shadcn prontos. **Sem Filament** (mudança pedida pelo Carlos em 2026-12-14).
 7. E-mail de redefinição: Gmail com senha de app (só no `.env`).
 8. E-mail e senha do primeiro usuário vêm do `.env`, nunca do código.
 
 **Fora do escopo:** cadastro aberto; gerir pelo painel quem fala com o bot (continua no `.env`); chat ou IA na tela; aplicativo de celular (o painel abre no navegador).
 
-- [ ] **F6-01 Base do painel:** instalar o Filament (confirmando a compatibilidade com o Laravel 13), painel em `/admin`, sessão no banco; suíte verde.
-- [ ] **F6-02 Usuários e login:** tabela `users` (nome, e-mail único, senha, papel, desativado em), `canAccessPanel`, sem registro; `AdminUserSeeder` idempotente lendo e-mail e senha do `.env` (🔒 nada no código: o repositório é público); 🔒 limite de tentativas no login.
+- [ ] **F6-01 Base do painel:** Inertia, shadcn e Fortify no projeto, cadastro desligado, layout com menu, sessão no banco, build do Vite; suíte verde.
+- [ ] **F6-02 Usuários e login:** tabela `users` (nome, e-mail único, senha, papel, desativado em), bloqueio de desativado e de papel por middleware, sem registro; `AdminUserSeeder` idempotente lendo e-mail e senha do `.env` (🔒 nada no código: o repositório é público); 🔒 limite de tentativas no login.
 - [ ] **F6-03 Redefinição de senha por e-mail** (em desenvolvimento, `MAIL_MAILER=log`).
 - [ ] **F6-04 Tela de usuários** (só admin): criar com senha, editar, mudar papel, desativar; ninguém desativa a si mesmo nem o último admin.
 - [ ] **F6-05 Auditoria do painel:** `audit_logs` passa a aceitar autor web (`user_id`; `telegram_user_id` opcional; migração no banco real só depois de um backup); o `/desfazer` do bot segue desfazendo só o que foi feito no Telegram; tela de histórico, só leitura.
@@ -954,7 +954,7 @@ Ubuntu 24.04 LTS com 2 GB de RAM. Por causa do painel, **exige domínio e HTTPS*
 
 - [ ] **F7-01 Contratar VPS e domínio** e criar o acesso por chave SSH (Carlos).
 - [ ] **F7-02 Proteger o servidor:** só as portas 22, 80 e 443; SSH só por chave; atualizações automáticas; MySQL só local.
-- [ ] **F7-03 Instalar** PHP 8.3, MySQL 8, Composer, Nginx com PHP-FPM e certificado HTTPS.
+- [ ] **F7-03 Instalar** PHP 8.3, MySQL 8, Composer, Node (para montar as telas), Nginx com PHP-FPM e certificado HTTPS.
 - [ ] **F7-04 Publicar o projeto:** `.env` copiado pelo Carlos e serviços do systemd.
 - [ ] **F7-05 Virada:** desabilitar os serviços no PC (só um bot por token), levar o banco, ligar e testar.
 - [ ] **F7-06 Backup fora da VPS** (o PC baixa as cópias) e aviso no Telegram se o backup falhar.
@@ -1218,4 +1218,5 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-14 | Fase 3 (correção conferida) | **Fluxo repetido no Telegram pelo Carlos, com o bot já rodando o código novo** (cadastros de teste): proposta → ✅ → 1 lançamento; na pergunta de saldo o modelo disse que a proposta foi confirmada e já está gravada, e **não ofereceu prepará-la de novo**; `/desfazer` reverteu o lançamento de teste. Passado o bloqueio por excesso de mensagens, o bot voltou a responder. ⚠️ Ruído, sem erro de valor: sem ser perguntado, o modelo abriu a resposta com "Preciso corrigir o que eu disse antes" (a frase anterior, "ainda não foi gravada", estava certa quando foi escrita) e citou também uma proposta desfeita. |
 | 2026-12-14 | Fase 3 (ajuste) | A regra 9 de `system.md` ganhou: o que foi dito antes do clique estava certo quando foi escrito, então o modelo **não se retrata** nem anuncia desfechos que ninguém perguntou; responde só ao que foi pedido, já contando com o que está gravado (muda o prefixo em cache uma vez). Frase travada no teste das instruções. Pint sem problemas e suíte com 2.661 testes (18.996 asserções). Ainda não visto no Telegram. |
 | 2026-12-14 | Fases 6 e 7 (planejamento) | O Carlos pediu um **painel web** (consultar sem gastar IA) antes de publicar numa **VPS**. Escritas as Fases 6 e 7 na seção 13, com os itens a confirmar. Achados no código que pesam no plano: não existe tabela `users`; `audit_logs.telegram_user_id` é obrigatório (precisa de migração para o autor web); o `ReportService` já filtra devedor, competência, origem e categoria, e os recortes por origem ou categoria não levam recebimentos. **O Carlos confirmou os 8 pontos no mesmo dia** (lista na Fase 6). Nada implementado ainda. Falta saber se ele já tem um domínio (Fase 7). |
+| 2026-12-14 | F6 (troca de base) | A instalação do Filament 5 falhou: ele exige `openspout ^4.23` e o projeto usa `^5.3` (o Composer desfez, nada mudou; backup do banco feito antes). **O Carlos decidiu não usar Filament:** visual com componentes **shadcn** e login por algo como o Sanctum. Como o Sanctum não traz tela de login nem redefinição de senha, o plano passa a usar o **Fortify**, o dos kits oficiais. O OpenSpout 5 e os relatórios ficam como estão. **Ele escolheu React** (shadcn/ui), no mesmo dia. |
 | | | |

@@ -195,7 +195,7 @@ class ExpiredPreviewCloserTest extends TestCase
             ->once()
             ->withArgs(fn (string $mensagem, array $contexto): bool => $mensagem === 'telegram.chamada_falhou'
                 && $contexto['metodo'] === 'editMessageText'
-                && array_keys($contexto) === ['metodo', 'erro']);
+                && array_keys($contexto) === ['metodo', 'excecao', 'erro']);
     }
 
     public function test_se_o_bot_nao_puder_ser_criado_o_comando_avisa_e_termina_bem(): void

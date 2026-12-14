@@ -45,7 +45,8 @@ use Throwable;
  *     proposta que as tools criaram, o **preview gerado pelo PHP** com os botões: **enviado** se é nova, **editado
  *     na mesma mensagem** se foi uma correção ({@see PreviewSender}). Nunca vem do texto do modelo (item 7).
  *
- * Nada aqui pode derrubar o `nutgram:run` (uma exceção sem tratador encerraria o polling; tratador global = F4-06):
+ * Nada aqui deve escapar como exceção (o que escapasse cairia no tratador geral, {@see ExceptionHandler}, F4-06, com uma
+ * frase genérica no lugar das específicas daqui):
  * toda falha vira uma frase amigável e, se não for esperada, vai para o `report()`. Se o modelo falhar **depois** de
  * criar uma proposta, ela é mostrada mesmo assim: ela existe no banco e o usuário a vê em vez de ela vencer em silêncio.
  *
@@ -86,6 +87,12 @@ final class AgentHandler
     /** O modelo falhou, mas uma proposta já tinha sido criada: ela vem logo em seguida. */
     public const AFTER_PARTIAL = 'Deu um problema no meio do caminho, mas a proposta abaixo já ficou pronta para conferir.';
 
+    /** A mensagem passou do limite de caracteres (F4-06): o bot pede para dividir, sem chamar o modelo. */
+    public static function tooLongText(int $length, int $limit): string
+    {
+        return "Sua mensagem tem {$length} caracteres e o limite é {$limit}. Divida em partes menores e mande uma de cada vez.";
+    }
+
     public function __construct(
         private readonly AgentContextBuilder $contexts,
         private readonly ToolRegistry $registry,
@@ -108,6 +115,18 @@ final class AgentHandler
         // Comando que nenhuma rota reconheceu: não gasta chamada à IA com ele.
         if (str_starts_with($text, '/')) {
             $this->say($bot, self::UNKNOWN_COMMAND);
+
+            return;
+        }
+
+        // Limite de tamanho (F4-06), antes de qualquer consulta ao banco ou chamada ao modelo. Nada é guardado na memória.
+        $limit = max(0, (int) config('financeiro.ai.max_input_chars'));
+        $length = mb_strlen($text);
+
+        if ($limit > 0 && $length > $limit) {
+            Log::info('agente.entrada_longa', ['caracteres' => $length, 'limite' => $limit]);
+
+            $this->say($bot, self::tooLongText($length, $limit));
 
             return;
         }

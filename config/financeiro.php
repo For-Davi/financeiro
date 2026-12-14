@@ -45,6 +45,17 @@ return [
         'enable_meuid' => (bool) env('TELEGRAM_ENABLE_MEUID', true),
         // Comandos de teste do fluxo sem IA (/lancar, /receber; F2-08). Desligados por padrão: só em desenvolvimento.
         'enable_dev_commands' => (bool) env('TELEGRAM_ENABLE_DEV_COMMANDS', false),
+
+        // Limite de uso por pessoa (F4-06), só de quem passou pelo porteiro (estranho continua em silêncio). Janela fixa de
+        // `seconds`; passou do limite, o update é descartado (um aviso por janela). `messages` conta texto e comandos: o bot
+        // é um processo só e cada mensagem com IA leva ~3 s, então o bot dá conta de ~20 por minuto e um limite acima disso
+        // nunca dispararia; 10 é folgado para uma conversa de gente e corta uma enxurrada. `buttons` conta os cliques nos
+        // botões das propostas (baratos, e uma pessoa confirma várias em seguida). 0 desliga o limite correspondente.
+        'rate_limit' => [
+            'messages' => max(0, (int) env('FINANCEIRO_RATE_LIMIT_MESSAGES', 10)),
+            'buttons' => max(0, (int) env('FINANCEIRO_RATE_LIMIT_BUTTONS', 30)),
+            'seconds' => max(1, (int) env('FINANCEIRO_RATE_LIMIT_SECONDS', 60)),
+        ],
     ],
 
     /*
@@ -63,6 +74,9 @@ return [
         // Teto de tokens de cada resposta do modelo (o padrão do SDK é 64.000). Conta também as
         // chamadas de tool: um lote grande de lançamentos vai nos argumentos da tool.
         'max_tokens' => (int) env('FINANCEIRO_AGENT_MAX_TOKENS', 2048),
+        // Tamanho máximo, em caracteres, da mensagem que vai ao agente (F4-06). O Telegram deixa passar até 4.096; acima do
+        // limite o bot pede para dividir, sem chamar o modelo nem consultar o banco. 0 desliga.
+        'max_input_chars' => max(0, (int) env('FINANCEIRO_AGENT_MAX_INPUT_CHARS', 1500)),
         // Espera máxima (segundos) de cada chamada HTTP à API; uma mensagem pode fazer até `max_steps` chamadas.
         'timeout' => (int) env('FINANCEIRO_AGENT_TIMEOUT', 60),
         // Trava por chat (AgentHandler): uma mensagem por vez em cada conversa. `lock_seconds` é quanto a trava dura

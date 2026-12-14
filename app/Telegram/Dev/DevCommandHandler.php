@@ -9,6 +9,7 @@ use App\Domain\Support\ParseException;
 use App\Models\TelegramUser;
 use App\Telegram\Formatters\DecisionText;
 use App\Telegram\Formatters\PreviewFormatter;
+use App\Telegram\Handlers\ExceptionHandler;
 use App\Telegram\Handlers\PendingActionHandler;
 use App\Telegram\Handlers\PreviewSender;
 use App\Telegram\Support\TelegramCall;
@@ -28,8 +29,8 @@ use Throwable;
  *
  * Nada aqui grava dinheiro: o handler só **propõe** (o `PendingActionService` valida e guarda a
  * pendência); quem grava é o clique em ✅ ({@see PendingActionHandler}).
- * Falha do Telegram ou erro inesperado nunca sobe: no Nutgram uma exceção sem tratador derruba o
- * `nutgram:run` (tratador global = F4-06).
+ * Falha do Telegram ou erro inesperado nunca sobe: o que escapasse cairia no tratador geral
+ * ({@see ExceptionHandler}, F4-06), com uma frase genérica.
  */
 final class DevCommandHandler
 {

@@ -31,8 +31,8 @@ use Throwable;
  *    fica girando no celular.
  *  - **Falha do Telegram nunca desfaz nem trava nada.** Quando o clique chega aqui a decisão já foi
  *    tomada e gravada; se editar a mensagem ou responder falhar (mensagem velha demais, "message is
- *    not modified", rede), só se registra no log. No Nutgram uma exceção sem tratador derruba o
- *    `nutgram:run` (tratador global = F4-06).
+ *    not modified", rede), só se registra no log. Uma exceção que escapasse cairia no tratador geral
+ *    ({@see ExceptionHandler}, F4-06), com uma frase genérica e sem o aviso certo da decisão já tomada.
  *  - **Erro inesperado** (banco fora do ar…) é reportado e o usuário recebe um aviso; a pendência
  *    continua `pending` (o serviço garante), então ele pode clicar de novo.
  *

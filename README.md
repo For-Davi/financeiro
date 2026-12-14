@@ -130,7 +130,8 @@ sudo systemctl start financeiro-bot financeiro-scheduler
 
 - **Parar** manda `SIGTERM`: o bot termina a volta atual (até 10 s do long polling mais a mensagem em andamento, que pode esperar a IA por até 60 s) e o systemd só usa `SIGKILL` depois de 90 s.
 - **Subir** processa apenas a **última** mensagem que ficou pendente: o Nutgram descarta as anteriores. Se o bot ficar fora do ar, quem escreveu várias vezes precisa repetir.
-- **Uma exceção num handler derruba o `nutgram:run`**; o systemd o reinicia em 5 s. Um tratamento melhor (avisar o usuário e seguir) está previsto na F4-06 do `PROJETO.md`.
+- **Uma exceção num handler não derruba o bot.** O tratador geral registra o erro no log (`telegram.excecao`, com um **código de 6 caracteres**) e responde à pessoa com uma frase que traz esse código. Para achar o motivo, procure o código que ela passou: `grep -h -A8 'telegram.excecao' storage/logs/laravel-*.log` (o log não leva o texto da mensagem). Se o processo cair mesmo assim (falta de memória, falha fora dos handlers), o systemd o religa em 5 s.
+- **Limites de uso** (só de quem já passou pelo porteiro): por padrão 10 mensagens e 30 cliques em botões por minuto, e mensagem de até 1.500 caracteres. Passou do limite de uso, o bot avisa uma vez e ignora o resto da janela; mensagem comprida, ele pede para dividir. Os valores estão no `.env` (`FINANCEIRO_RATE_LIMIT_*` e `FINANCEIRO_AGENT_MAX_INPUT_CHARS`; `0` desliga) e valem depois de reiniciar os serviços.
 - No **WSL**, o bot só funciona com o Windows ligado e a distro rodando. Se a distro for encerrada quando você fecha os terminais, mantenha um aberto (ou uma tarefa do Agendador do Windows com `wsl.exe -d <distro> -- sleep infinity`) e confira se os serviços voltam no boot.
 
 ## Testes

@@ -21,8 +21,8 @@ use Throwable;
  * em ✅ ({@see PendingActionHandler}), pela Action do desfazer; este handler só propõe.
  *
  * Mesmas proteções dos outros comandos: só o administrador do `.env` propõe, e falha do Telegram ou erro
- * inesperado nunca sobe (no Nutgram uma exceção sem tratador derruba o `nutgram:run`; tratador global =
- * F4-06).
+ * inesperado nunca sobe (o que escapasse cairia no tratador geral, {@see ExceptionHandler}, F4-06, com uma
+ * frase genérica).
  */
 final class DesfazerHandler
 {

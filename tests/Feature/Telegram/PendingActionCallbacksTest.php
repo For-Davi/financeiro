@@ -494,7 +494,7 @@ class PendingActionCallbacksTest extends TestCase
             ->once()
             ->withArgs(fn (string $mensagem, array $contexto): bool => $mensagem === 'telegram.chamada_falhou'
                 && $contexto['metodo'] === 'editMessageText'
-                && array_keys($contexto) === ['metodo', 'erro']);
+                && array_keys($contexto) === ['metodo', 'excecao', 'erro']);
     }
 
     public function test_mensagem_sem_o_texto_original_vira_so_o_rodape(): void

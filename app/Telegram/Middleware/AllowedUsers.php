@@ -56,8 +56,8 @@ class AllowedUsers
     /**
      * Mantém o espelho em telegram_users (perfil, papel, last_seen_at) só de quem já foi
      * autorizado pelo .env: estranhos nunca viram registro. É só anotação, então uma falha
-     * aqui (ex.: banco fora do ar) é reportada, mas não impede a resposta nem derruba o
-     * polling: uma exceção sem tratador encerraria o nutgram:run.
+     * aqui (ex.: banco fora do ar) é reportada, mas não impede a resposta: a exceção
+     * interromperia a cadeia, e a pessoa receberia só a frase genérica do tratador geral.
      */
     private function registerProfile(Nutgram $bot, int $id, Role $role): void
     {
@@ -93,7 +93,7 @@ class AllowedUsers
     private function deny(Nutgram $bot, string $motivo): void
     {
         // Chat::$type é ChatType|string: um tipo que o enum não conhece vem como string.
-        // Negar nunca pode lançar exceção (derrubaria o polling), então não assumimos enum.
+        // Negar não pode lançar exceção (cada mensagem de estranho viraria um erro no log), então não assumimos enum.
         $tipo = $bot->chat()?->type;
 
         Log::warning('telegram.acesso_negado', [

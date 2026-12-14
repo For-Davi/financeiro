@@ -9,9 +9,11 @@ use App\Telegram\Commands\MeuIdCommand;
 use App\Telegram\Commands\StartCommand;
 use App\Telegram\Dev\DevCommandHandler;
 use App\Telegram\Handlers\AgentHandler;
+use App\Telegram\Handlers\ExceptionHandler;
 use App\Telegram\Handlers\PendingActionHandler;
 use App\Telegram\Keyboards\PendingButton;
 use App\Telegram\Middleware\AllowedUsers;
+use App\Telegram\Middleware\UserRateLimit;
 use SergiX44\Nutgram\Nutgram;
 
 /*
@@ -23,6 +25,16 @@ use SergiX44\Nutgram\Nutgram;
 // Porteiro: roda antes de TODO handler (inclusive o fallback). Quem não está na
 // allowlist não recebe resposta nenhuma. Ver App\Telegram\Middleware\AllowedUsers.
 $bot->middleware(AllowedUsers::class);
+
+// Limite de uso por pessoa (F4-06). Os middlewares globais rodam na ordem em que são registrados, então este vem DEPOIS do
+// porteiro de propósito: estranho nunca chega aqui (nem gasta cache, nem recebe o aviso). Não troque por `$bot->throttle()`:
+// o do Nutgram roda antes do porteiro. Ver App\Telegram\Middleware\UserRateLimit.
+$bot->middleware(UserRateLimit::fromConfig());
+
+// Tratador geral (F4-06): o que nenhum handler tratou vira log com código + uma frase amigável para quem passou pelo porteiro.
+// Sem ele o Nutgram só escreve a exceção crua no STDERR e a pessoa fica sem resposta. Ver App\Telegram\Handlers\ExceptionHandler.
+// (Este arquivo não tem namespace: não acrescente `use Throwable;` aqui, o PHP avisa e o Laravel o transforma em ErrorException.)
+$bot->onException(fn (Nutgram $bot, Throwable $e) => app(ExceptionHandler::class)($bot, $e));
 
 $bot->registerCommand(StartCommand::class);
 $bot->registerCommand(AjudaCommand::class);

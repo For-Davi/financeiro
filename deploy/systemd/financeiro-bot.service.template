@@ -7,7 +7,8 @@ Description=Financeiro - bot do Telegram (php artisan nutgram:run)
 After=network-online.target mysql.service
 Wants=network-online.target
 # Nunca desiste: se o MySQL ainda não subiu ou a rede caiu, tenta de novo a cada RestartSec. (Sem isto o systemd para de
-# tentar depois de 5 falhas em 10 s.) Uma exceção num handler derruba o nutgram:run; é este Restart que o põe de volta.
+# tentar depois de 5 falhas em 10 s.) É este Restart que põe o bot de volta se o processo cair (falta de memória, falha fora
+# dos handlers). Uma exceção num handler NÃO derruba o bot: o tratador geral a registra e responde (PROJETO.md, F4-06).
 StartLimitIntervalSec=0
 
 [Service]

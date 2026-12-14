@@ -14,7 +14,8 @@ use Throwable;
  * diário e quantos tokens ainda cabem. **Só lê** `llm_usage`; não chama a IA nem o Telegram além de responder.
  *
  * Só o administrador do `.env` vê: é o dinheiro de quem paga o bot, e o viewer não precisa dele. Falha do banco ou do
- * Telegram nunca sobe (no Nutgram uma exceção sem tratador derruba o `nutgram:run`; tratador global = F4-06).
+ * Telegram nunca sobe: o que escapasse cairia no tratador geral ({@see ExceptionHandler}, F4-06), com uma frase genérica no
+ * lugar da específica daqui.
  */
 final class CustoHandler
 {

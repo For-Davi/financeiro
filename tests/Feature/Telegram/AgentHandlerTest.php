@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use SergiX44\Nutgram\Telegram\Properties\ChatType;
@@ -271,6 +272,116 @@ class AgentHandlerTest extends TestCase
         $bot = $this->digitar('saldo da Beatriz');
 
         $this->assertSame(["Saldo\nA Beatriz deve R$ 100,00 em janeiro.\n- Nubank: R$ 100,00"], $this->textosEnviados($bot));
+    }
+
+    // ---------------------------------------------------------------------
+    // limite de tamanho da entrada (F4-06)
+    // ---------------------------------------------------------------------
+
+    public function test_mensagem_acima_do_limite_pede_para_dividir_sem_chamar_o_modelo_nem_lembrar(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+
+        // O bot tem de existir antes do spy: o pacote do Nutgram pede o logger ao `Log` ao montar o bot.
+        $bot = $this->bot();
+        Log::spy();
+
+        $bot = $this->conversar($bot, $this->autor->telegram_id)->hearMessage(['text' => str_repeat('a', 101)])->reply();
+
+        $this->assertSame(
+            ['Sua mensagem tem 101 caracteres e o limite é 100. Divida em partes menores e mande uma de cada vez.'],
+            $this->textosEnviados($bot),
+        );
+        Log::shouldHaveReceived('info')->once()->withArgs(fn (string $mensagem, array $contexto): bool => $mensagem === 'agente.entrada_longa'
+            && $contexto === ['caracteres' => 101, 'limite' => 100]);
+        // Sem "digitando…": nem a trava, nem o contexto, nem a API foram tocados.
+        $this->assertSame(['sendMessage'], $this->metodos($bot));
+        Http::assertNothingSent();
+        $this->assertSame(0, ConversationTurn::query()->count(), 'o que não foi atendido não vira memória');
+        $this->assertSame(0, LlmUsage::query()->count());
+        $this->dominioIntacto();
+    }
+
+    public function test_mensagem_acima_do_limite_nao_consulta_o_banco_alem_do_que_o_porteiro_ja_consulta(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+
+        $bot = $this->bot();
+        Log::spy();
+
+        // Aquecimento: a 1ª mensagem de quem escreve faz o porteiro atualizar o nome dele em `telegram_users` (um `update`
+        // que a 2ª já não precisa). Medidas depois dela, as duas mensagens abaixo partem do mesmo ponto.
+        $this->conversar($bot, $this->autor->telegram_id)->hearMessage(['text' => '/relatorio dezembro'])->reply();
+
+        DB::enableQueryLog();
+
+        // Referência: um comando desconhecido passa pelo porteiro e o handler o recusa antes de qualquer coisa; o que ele
+        // consulta é só o que o porteiro consulta.
+        DB::flushQueryLog();
+        $this->conversar($bot, $this->autor->telegram_id)->hearMessage(['text' => '/relatorio dezembro'])->reply();
+        $doPorteiro = array_column(DB::getQueryLog(), 'query');
+
+        DB::flushQueryLog();
+        $this->conversar($bot, $this->autor->telegram_id)->hearMessage(['text' => str_repeat('a', 101)])->reply();
+        $comLimite = array_column(DB::getQueryLog(), 'query');
+
+        // O limite é conferido antes do papel e do autor (consulta a `telegram_users`): nenhuma consulta a mais.
+        $this->assertSame($doPorteiro, $comLimite);
+    }
+
+    public function test_mensagem_exatamente_no_limite_passa(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+        $this->modelo($this->texto('Pronto.'));
+
+        $bot = $this->digitar(str_repeat('a', 100));
+
+        $this->assertSame(['Pronto.'], $this->textosEnviados($bot));
+        Http::assertSentCount(1);
+    }
+
+    public function test_o_limite_conta_caracteres_e_nao_bytes(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+        $this->modelo($this->texto('Pronto.'));
+
+        // 100 "ç" ocupam 200 bytes: dentro do limite. Com 101 estoura.
+        $this->assertSame(['Pronto.'], $this->textosEnviados($this->digitar(str_repeat('ç', 100))));
+
+        $bot = $this->digitar(str_repeat('ç', 101), digitando: false);
+
+        $this->assertSame([AgentHandler::tooLongText(101, 100)], $this->textosEnviados($bot));
+        Http::assertSentCount(1);
+    }
+
+    public function test_espacos_nas_pontas_nao_contam_para_o_limite(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+        $this->modelo($this->texto('Pronto.'));
+
+        $bot = $this->digitar('   '.str_repeat('a', 100)."   \n");
+
+        $this->assertSame(['Pronto.'], $this->textosEnviados($bot));
+    }
+
+    public function test_limite_zero_desliga_a_verificacao(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 0]);
+        $this->modelo($this->texto('Pronto.'));
+
+        $bot = $this->digitar(str_repeat('a', 4000));
+
+        $this->assertSame(['Pronto.'], $this->textosEnviados($bot));
+    }
+
+    public function test_o_limite_vale_para_quem_so_le_tambem(): void
+    {
+        config(['financeiro.ai.max_input_chars' => 100]);
+
+        $bot = $this->digitar(str_repeat('a', 101), usuario: self::VIEWER, digitando: false);
+
+        $this->assertSame([AgentHandler::tooLongText(101, 100)], $this->textosEnviados($bot));
+        Http::assertNothingSent();
     }
 
     public function test_resposta_maior_que_o_limite_vai_em_varias_mensagens(): void

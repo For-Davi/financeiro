@@ -18,7 +18,7 @@ Legenda: `[ ]` pendente · `[~]` em andamento · `[x]` concluída · 🔒 segura
 
 ## 1. Visão geral
 
-Sistema de **gestão financeira pessoal de dívidas a receber**, operado **somente pelo Telegram**. Não há interface web.
+Sistema de **gestão financeira pessoal de dívidas a receber**, operado pelo **Telegram** (com IA). A partir da **Fase 6** ganha também um **painel web** com login, para consultar, cadastrar e exportar sem usar a IA.
 
 - Você cadastra **devedores** (pessoas que lhe devem), **categorias** e **origens** (cartões, bancos, lotes).
 - Você conversa em português com um bot: *"lance 10 reais para Beatriz, cartão Nubank, pagar em janeiro de 2027, compra em 10/12/2026"*.
@@ -34,14 +34,14 @@ Sistema de **gestão financeira pessoal de dívidas a receber**, operado **somen
 |---|---|
 | Framework | **Laravel 13** (exige PHP ≥ 8.3; ambiente tem 8.3.33 — confirmado na F0-01) |
 | Banco | **MySQL 8** (mesmo do legado → dump compatível) |
-| Interface | Somente Telegram (bot), sem web |
+| Interface | Telegram (bot) + painel web com login (Fase 6, pedido em 2026-12-14; até a Fase 5 era só Telegram) |
 | Biblioteca Telegram | `nutgram/laravel` (polling por padrão, webhook opcional) |
 | IA | Claude **Haiku 5.5** (`claude-haiku-5-5`) via `laravel/ai` (provider `anthropic`); escalar para Sonnet 5.5 (`claude-sonnet-5-5`) só em casos ambíguos |
 | Acesso | Allowlist de `from.id` do Telegram no `.env` + verificação opcional de telefone (compartilhar contato) |
 | Papéis | `admin` (lê e escreve) e `viewer` (somente leitura) |
 | PDF | `barryvdh/laravel-dompdf` (já usado no legado) |
 | Fila/cache | No próprio MySQL (`database`), sem Redis |
-| Hospedagem | Polling (sem domínio/HTTPS); webhook só se necessário |
+| Hospedagem | VPS (Fase 7). Bot em polling; o painel web exige domínio e HTTPS; webhook do Telegram só se necessário |
 | Escopo de IA | Muitos tipos de pergunta e relatório em linguagem natural |
 
 > **Telefone:** bot do Telegram não tem número e não vê o telefone de quem escreve; recebe só o `user_id` numérico. O telefone só chega se a pessoa tocar em "Compartilhar contato" — e é obrigatório conferir `contact.user_id == from.id` (senão alguém encaminha o contato de outra pessoa).
@@ -917,6 +917,50 @@ FINANCEIRO_HIGH_VALUE=50000
 - [ ] **F5-04 Tool `run_readonly_sql`** com usuário MySQL só `SELECT`, validador, `LIMIT` e timeout — apenas se as tools tipadas deixarem lacunas.
 - [ ] **F5-05 Migrar para webhook** (domínio + HTTPS + `secret_token` + deduplicação por `update_id`), se a hospedagem exigir.
 
+### Fase 6 — Painel web (consulta e cadastro sem IA)
+
+> **Planejada e confirmada pelo Carlos em 2026-12-14.** Pedido: login por e-mail e senha, sem cadastro aberto; primeiro usuário por seeder e os demais criados por ele, já com senha; redefinição de senha por e-mail; dashboard por mês e ano com filtros; CRUD; exportação em PDF/XLSX do que está filtrado. Vem antes da VPS. A Fase 5 é opcional e não bloqueia esta.
+
+**Proposta técnica:** Filament 5 (painel sobre Livewire 4; a documentação pede PHP 8.2+ e Laravel 11.28+, e o CSS já vem compilado, sem Node) no mesmo projeto e no mesmo banco do bot. 🔒 Toda gravação do painel passa pelas mesmas `Domain/Actions` do bot (parcelas, soft delete, arquivamento, auditoria), nunca por Eloquent direto. O painel não chama a IA.
+
+**Decidido pelo Carlos (2026-12-14):**
+1. Papéis: `admin` faz tudo e cria usuários; os demais (`viewer`) veem todos os dados e exportam, sem alterar.
+2. "Mês" e "ano" são a **competência** (`period`), como no bot, não a data da compra.
+3. Filtro por origem ou categoria mostra só lançamentos: recebimento não tem origem nem categoria, então recebido e saldo ficam ocultos.
+4. Nada é apagado de vez: cadastros são arquivados; lançamentos e recebimentos, soft delete; usuários, desativados.
+5. Nome do arquivo: `relatorio_AAAA-MM-DD_HH_mm_ss.pdf` (ou `.xlsx`), no fuso do app.
+6. Visual: o do Filament (login, redefinição de senha, tabelas e filtros prontos), mudando cores e logo.
+7. E-mail de redefinição: Gmail com senha de app (só no `.env`).
+8. E-mail e senha do primeiro usuário vêm do `.env`, nunca do código.
+
+**Fora do escopo:** cadastro aberto; gerir pelo painel quem fala com o bot (continua no `.env`); chat ou IA na tela; aplicativo de celular (o painel abre no navegador).
+
+- [ ] **F6-01 Base do painel:** instalar o Filament (confirmando a compatibilidade com o Laravel 13), painel em `/admin`, sessão no banco; suíte verde.
+- [ ] **F6-02 Usuários e login:** tabela `users` (nome, e-mail único, senha, papel, desativado em), `canAccessPanel`, sem registro; `AdminUserSeeder` idempotente lendo e-mail e senha do `.env` (🔒 nada no código: o repositório é público); 🔒 limite de tentativas no login.
+- [ ] **F6-03 Redefinição de senha por e-mail** (em desenvolvimento, `MAIL_MAILER=log`).
+- [ ] **F6-04 Tela de usuários** (só admin): criar com senha, editar, mudar papel, desativar; ninguém desativa a si mesmo nem o último admin.
+- [ ] **F6-05 Auditoria do painel:** `audit_logs` passa a aceitar autor web (`user_id`; `telegram_user_id` opcional; migração no banco real só depois de um backup); o `/desfazer` do bot segue desfazendo só o que foi feito no Telegram; tela de histórico, só leitura.
+- [ ] **F6-06 CRUD de devedores, categorias e origens** (com arquivar e desarquivar).
+- [ ] **F6-07 CRUD de lançamentos e recebimentos:** parcelas, escopo na edição e na exclusão, e os mesmos erros e alertas da seção 7.1.
+- [ ] **F6-08 Dashboard:** filtros (ano, mês ou intervalo de competências, devedor, origem, categoria); totais lançado, recebido e saldo; gráficos por mês, ano, categoria, origem e devedor; lista dos lançamentos filtrados.
+- [ ] **F6-09 Exportar o que está filtrado** em PDF e XLSX, reaproveitando o `ReportService`; respeitar o teto de linhas (rever o teto por formato, pendência da F4-02).
+- [ ] **F6-10 Segurança e teste manual:** permissão de `viewer` testada em cada tela e ação, cookies seguros, `APP_DEBUG=false` fora do desenvolvimento, e o Carlos conferindo no navegador.
+
+**Pronto quando:** o admin entra, redefine a senha por e-mail e cria um usuário que só consulta; lança, edita e apaga pelo painel com auditoria; o saldo do dashboard é igual ao do bot para os mesmos filtros; e o PDF e o XLSX baixam com o nome combinado.
+
+### Fase 7 — Publicação na VPS (depois da Fase 6)
+
+Ubuntu 24.04 LTS com 2 GB de RAM. Por causa do painel, **exige domínio e HTTPS**.
+
+- [ ] **F7-01 Contratar VPS e domínio** e criar o acesso por chave SSH (Carlos).
+- [ ] **F7-02 Proteger o servidor:** só as portas 22, 80 e 443; SSH só por chave; atualizações automáticas; MySQL só local.
+- [ ] **F7-03 Instalar** PHP 8.3, MySQL 8, Composer, Nginx com PHP-FPM e certificado HTTPS.
+- [ ] **F7-04 Publicar o projeto:** `.env` copiado pelo Carlos e serviços do systemd.
+- [ ] **F7-05 Virada:** desabilitar os serviços no PC (só um bot por token), levar o banco, ligar e testar.
+- [ ] **F7-06 Backup fora da VPS** (o PC baixa as cópias) e aviso no Telegram se o backup falhar.
+
+**Pronto quando:** o bot e o painel respondem pela VPS com o PC desligado, e há uma cópia recente do backup fora dela.
+
 ---
 
 ## 14. Testes e verificação
@@ -965,6 +1009,9 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | **Risco:** modelo interpreta mal uma frase | preview gerado pelo PHP + confirmação por botão + `/desfazer` | contínuo |
 | **Risco:** dump com formatos antigos | importador aceita formatos novos e antigos | F1-06 |
 | **Risco:** gasto de IA fora do esperado | teto diário + limite de passos + `/custo` | F3-08 |
+| ~~Painel web: como será~~ | **decidido:** ver a Fase 6 | 2026-12-14 ✔ |
+| Domínio do painel na VPS | a informar | F7-01 |
+| **Risco:** login exposto na internet com dados financeiros | HTTPS, sem cadastro aberto, limite de tentativas, `APP_DEBUG=false` | F6-10 e Fase 7 |
 
 ## 17. Log de decisões e andamento
 
@@ -1170,4 +1217,5 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-14 | Fase 3 (correção) | **Desfecho das propostas no contexto da IA** (o achado da linha acima). Causa: o bloco automático listava só as **pendentes**, e o clique no ✅/❌ não entra na memória da conversa; o modelo via no histórico a própria frase "ainda não foi salvo" e nada que a desmentisse. Agora o bloco traz também até 5 propostas do mesmo usuário e chat **encerradas há pouco** (mesma janela da memória, 120 min): confirmada (já gravada), desfeita, cancelada, recusada na gravação ou vencida, sem id (não esperam clique). O momento da decisão é o `updated_at`, sem migração. A regra 9 de `system.md` passou a dizer que proposta confirmada já está gravada, que não se oferece lançar de novo e que, sem o desfecho no bloco, se consulta antes de afirmar que algo não foi gravado (muda o prefixo em cache uma vez). 11 testes novos (`ClosedProposalsContextTest`) e 3 frases a mais no teste que trava as instruções; suíte com 2.660 testes (18.995 asserções) e Pint sem problemas. **Limite:** os testes provam o que o modelo **recebe**, não o que ele responde; falta repetir o fluxo no Telegram depois de reiniciar o bot. |
 | 2026-12-14 | Fase 3 (correção conferida) | **Fluxo repetido no Telegram pelo Carlos, com o bot já rodando o código novo** (cadastros de teste): proposta → ✅ → 1 lançamento; na pergunta de saldo o modelo disse que a proposta foi confirmada e já está gravada, e **não ofereceu prepará-la de novo**; `/desfazer` reverteu o lançamento de teste. Passado o bloqueio por excesso de mensagens, o bot voltou a responder. ⚠️ Ruído, sem erro de valor: sem ser perguntado, o modelo abriu a resposta com "Preciso corrigir o que eu disse antes" (a frase anterior, "ainda não foi gravada", estava certa quando foi escrita) e citou também uma proposta desfeita. |
 | 2026-12-14 | Fase 3 (ajuste) | A regra 9 de `system.md` ganhou: o que foi dito antes do clique estava certo quando foi escrito, então o modelo **não se retrata** nem anuncia desfechos que ninguém perguntou; responde só ao que foi pedido, já contando com o que está gravado (muda o prefixo em cache uma vez). Frase travada no teste das instruções. Pint sem problemas e suíte com 2.661 testes (18.996 asserções). Ainda não visto no Telegram. |
+| 2026-12-14 | Fases 6 e 7 (planejamento) | O Carlos pediu um **painel web** (consultar sem gastar IA) antes de publicar numa **VPS**. Escritas as Fases 6 e 7 na seção 13, com os itens a confirmar. Achados no código que pesam no plano: não existe tabela `users`; `audit_logs.telegram_user_id` é obrigatório (precisa de migração para o autor web); o `ReportService` já filtra devedor, competência, origem e categoria, e os recortes por origem ou categoria não levam recebimentos. **O Carlos confirmou os 8 pontos no mesmo dia** (lista na Fase 6). Nada implementado ainda. Falta saber se ele já tem um domínio (Fase 7). |
 | | | |

@@ -138,6 +138,10 @@ Telegram ──► Nutgram (polling `nutgram:run`  |  webhook opcional)
 | `nutgram/laravel` (1.8.x) | Bot Telegram (polling, webhook, middleware, teclados inline). A 2.x exige PHP 8.4 |
 | `laravel/ai` (1.x) | Agentes, tools, memória de conversa; exige PHP ≥ 8.3, Laravel 12/13 |
 | `barryvdh/laravel-dompdf` | PDF dos relatórios |
+| `inertiajs/inertia-laravel` (3.x) + `@inertiajs/react` | Painel web (Fase 6): telas React servidas pelo próprio Laravel, sem API |
+| `laravel/fortify` (1.45) | Login, logout e redefinição de senha do painel (só isso: ver `config/fortify.php`) |
+| `laravel/wayfinder` + `@laravel/vite-plugin-wayfinder` | Gera as funções TypeScript das rotas (`resources/js/routes`, ignorado pelo git) |
+| React 19, Tailwind 4, shadcn/ui (Radix), Vite 8, TypeScript | Front do painel; `npm run build` e `npm run types:check` |
 | `pestphp/pest` (ou PHPUnit) | Testes |
 | `laravel/pint` | Estilo de código |
 
@@ -387,9 +391,15 @@ app/
     Support/               # parsers de dinheiro/data/período
   Models/                  # Member Category Origin Movement Receipt PendingAction AuditLog TelegramUser LlmUsage
   Console/Commands/        # LegacyImport, LegacyReconcile, ExpirePending, BackupDatabase
+  Http/Middleware/         # HandleInertiaRequests (props compartilhadas do painel, F6-01)
+  Providers/               # AppServiceProvider, FortifyServiceProvider (telas e limite de login, F6-01)
 config/financeiro.php      # allowlist, papéis, limites, teto diário, expiração
+config/fortify.php         # só reset de senha ligado; config/inertia.php (sem SSR)
 database/migrations/
 resources/views/reports/   # blade do PDF
+resources/views/app.blade.php  # raiz do Inertia (F6-01)
+resources/js/              # painel React: app.tsx, pages/ (auth/*, dashboard), layouts/, components/ (e components/ui = shadcn), hooks/, types/
+routes/web.php             # painel (login e redefinição vêm do Fortify)
 routes/telegram.php        # registro de handlers (convenção do Nutgram — confirmar na F0-07)
 tests/{Unit,Feature,Ai}/
 PROJETO.md
@@ -911,6 +921,8 @@ FINANCEIRO_HIGH_VALUE=50000
 
 ### Fase 5 — Opcional (conforme necessidade)
 
+> **Adiada em 2026-12-14: a próxima tarefa é a F6-01**, na Fase 6 abaixo (ver o fim do log).
+
 - [ ] **F5-01 Mensagens de voz:** transcrição antes de interpretar.
 - [ ] **F5-02 Foto de comprovante/nota:** extração de valor, data e estabelecimento → proposta de lançamento.
 - [ ] **F5-03 Lembretes de vencimento** via scheduler a partir de `origins.payday` e resumo semanal.
@@ -935,7 +947,13 @@ FINANCEIRO_HIGH_VALUE=50000
 
 **Fora do escopo:** cadastro aberto; gerir pelo painel quem fala com o bot (continua no `.env`); chat ou IA na tela; aplicativo de celular (o painel abre no navegador).
 
-- [ ] **F6-01 Base do painel:** Inertia, shadcn e Fortify no projeto, cadastro desligado, layout com menu, sessão no banco, build do Vite; suíte verde.
+- [x] **F6-01 Base do painel:** Inertia, shadcn e Fortify no projeto, cadastro desligado, layout com menu, sessão no banco, build do Vite; suíte verde.
+  - Resultado (2026-12-14): Composer: `inertiajs/inertia-laravel` **3.8.0**, `laravel/fortify` **1.45.0**, `laravel/wayfinder` **0.1.23**. npm (com `ignore-scripts`, o `.npmrc` do projeto já exigia): React 19, `@inertiajs/react` 3, Radix (os 12 pacotes do shadcn que o layout usa), Tailwind 4, TypeScript, `@inertiajs/vite`, `@vitejs/plugin-react`, `@laravel/vite-plugin-wayfinder`; o Vite continua o **8 comum** (`vite.config.ts` no lugar do `.js`). Do kit oficial `laravel/react-starter-kit` (baixado numa pasta temporária, fora do repositório) vieram só: layout com sidebar, telas de login, "esqueci a senha" e redefinição (**traduzidas para português**), um `dashboard` provisório e os componentes shadcn. **Ficaram de fora:** cadastro, verificação de e-mail, duas etapas, passkeys, confirmação de senha, telas de "Settings", `vite-plus`, `oxc-transform-react`, `input-otp` e `navigation-menu`.
+  - Servidor: `FortifyServiceProvider` (telas + limitador `login`: 5 por minuto por e-mail e IP, sem distinguir maiúsculas), `config/fortify.php` só com `Features::resetPasswords()` e `home` = `/dashboard`, `config/inertia.php` **sem SSR** (não há Node na VPS para isso), `HandleInertiaRequests` (props `name`, `auth.user`, `sidebarOpen`), `bootstrap/app.php` (middleware do Inertia no grupo `web`; o cookie `sidebar_state` é escrito pelo navegador, então fica **fora** da criptografia), `routes/web.php` (`/` leva ao painel; `/dashboard` exige `auth`), `resources/views/app.blade.php`. Sobras do skeleton apagadas: `welcome.blade.php`, `resources/js/app.js`, `vite.config.js` e `ExampleTest` (o caso `/` passou para o teste novo).
+  - Sessão no banco: migration `2026_12_14_124826_create_sessions_table` (`user_id` **sem** chave estrangeira, porque `users` só nasce na F6-02) e `SESSION_DRIVER=database` no `.env.example` e no `.env` real. 🔒 **Backup feito antes de migrar** (`db:backup`, 8,6 KB) e migration aplicada no `financeiro`; os testes continuam com sessão `array` (`phpunit.xml`). Visto no servidor real (`php artisan serve`, parado em seguida): `/` e `/dashboard` redirecionam, `/login` e `/forgot-password` abrem com os arquivos do build respondendo 200, `/register` e `/email/verify` dão 404 e as sessões são gravadas na tabela.
+  - Testes: `tests/Feature/Panel/PanelBaseTest.php` (14: telas, cadastro e demais recursos ausentes, visitante barrado, limitador e a chave dele, props compartilhadas, cookie da barra lateral, tabela `sessions`). **Teste de mutação: 20 mutações, 20 mortas, nenhuma equivalente** (script fora do repositório). Suíte: **2.674 testes (19.084 asserções)**, `pint` ok, `npm run build` e `npm run types:check` sem erro.
+  - ⚠️ **Não visto num navegador:** o Chromium do Playwright não está instalado aqui (e instalá-lo ficou fora da tarefa), então o desenho das telas não foi conferido a olho; o layout com menu só aparece depois do login (F6-02). Isso entra no teste manual da F6-10, ou antes: `php artisan serve` + `npm run dev` e abrir `http://127.0.0.1:8000/login`.
+  - ⚠️ **Ficam para as próximas tarefas:** (a) **sem `lang/`**: mensagens de validação, de login recusado (`auth.failed`) e de e-mail de redefinição saem em **inglês** (resolver na F6-02/F6-03); (b) `config/auth.php` ainda aponta para `App\Models\User`, que a F6-02 cria; (c) o `ResetUserPassword` do kit depende desse model e entra na F6-03; (d) o pacote principal do JS tem **555 kB (173 kB comprimido)**: aceitável para um painel interno, rever só se ficar lento; (e) o Fortify trouxe de carona `laravel/passkeys`, `google2fa` e `bacon-qr-code`, **instalados e sem uso**; (f) os serviços do bot (`financeiro-bot`, `financeiro-scheduler`) **não foram reiniciados**: o código do bot não mudou, mas só carregam o `FortifyServiceProvider` no próximo reinício (`sudo systemctl restart financeiro-bot financeiro-scheduler`, com o Carlos).
 - [ ] **F6-02 Usuários e login:** tabela `users` (nome, e-mail único, senha, papel, desativado em), bloqueio de desativado e de papel por middleware, sem registro; `AdminUserSeeder` idempotente lendo e-mail e senha do `.env` (🔒 nada no código: o repositório é público); 🔒 limite de tentativas no login.
 - [ ] **F6-03 Redefinição de senha por e-mail** (em desenvolvimento, `MAIL_MAILER=log`).
 - [ ] **F6-04 Tela de usuários** (só admin): criar com senha, editar, mudar papel, desativar; ninguém desativa a si mesmo nem o último admin.
@@ -1219,4 +1237,9 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-14 | Fase 3 (ajuste) | A regra 9 de `system.md` ganhou: o que foi dito antes do clique estava certo quando foi escrito, então o modelo **não se retrata** nem anuncia desfechos que ninguém perguntou; responde só ao que foi pedido, já contando com o que está gravado (muda o prefixo em cache uma vez). Frase travada no teste das instruções. Pint sem problemas e suíte com 2.661 testes (18.996 asserções). Ainda não visto no Telegram. |
 | 2026-12-14 | Fases 6 e 7 (planejamento) | O Carlos pediu um **painel web** (consultar sem gastar IA) antes de publicar numa **VPS**. Escritas as Fases 6 e 7 na seção 13, com os itens a confirmar. Achados no código que pesam no plano: não existe tabela `users`; `audit_logs.telegram_user_id` é obrigatório (precisa de migração para o autor web); o `ReportService` já filtra devedor, competência, origem e categoria, e os recortes por origem ou categoria não levam recebimentos. **O Carlos confirmou os 8 pontos no mesmo dia** (lista na Fase 6). Nada implementado ainda. Falta saber se ele já tem um domínio (Fase 7). |
 | 2026-12-14 | F6 (troca de base) | A instalação do Filament 5 falhou: ele exige `openspout ^4.23` e o projeto usa `^5.3` (o Composer desfez, nada mudou; backup do banco feito antes). **O Carlos decidiu não usar Filament:** visual com componentes **shadcn** e login por algo como o Sanctum. Como o Sanctum não traz tela de login nem redefinição de senha, o plano passa a usar o **Fortify**, o dos kits oficiais. O OpenSpout 5 e os relatórios ficam como estão. **Ele escolheu React** (shadcn/ui), no mesmo dia. |
+| 2026-12-14 | F6-01 (pausa) | **Parado a pedido do Carlos, antes de instalar qualquer coisa.** Feito só o levantamento: lido o kit oficial `laravel/react-starter-kit` (Inertia 3, React 19, Tailwind 4, shadcn/ui, Fortify); Node local 20.20.2 (serve aqui; na VPS usar uma versão com suporte, a 20 já saiu). **Retomar assim, mostrando os comandos antes:** (1) `composer require inertiajs/inertia-laravel:^3.0 laravel/fortify:^1.45 laravel/wayfinder:^0.1.14`; (2) `npm install --ignore-scripts` de React, Inertia, plugins do Vite, Radix (shadcn) e TypeScript; (3) baixar o kit de novo numa pasta temporária (a de hoje pode sumir) e trazer só login, redefinição de senha e layout, **sem** cadastro aberto, verificação de e-mail, duas etapas, passkeys nem `vite-plus`; (4) `npm run build`, `tsc --noEmit`, Pint e suíte. Nada do bot mudou. |
+| 2026-12-14 | F6-01 (retomada; decisão) | **O Carlos liberou rodar todos os comandos da F6-01 sem pedir confirmação a cada um** (vale para esta tarefa; a regra 4 volta nas próximas). Ordem trocada em relação ao roteiro da pausa: **baixar o kit primeiro e ler o `package.json` dele**, para o `npm install` levar a lista exata do kit e não uma de memória. O kit traz marcadores `@chisel-*` do instalador dele (cadastro, duas etapas, passkeys, verificação de e-mail): tirados à mão. |
+| 2026-12-14 | F6-01 (decisão) | **Vite 8 comum, sem `vite-plus`:** o kit troca o `vite` por um pacote da VoidZero (`vite-plus-core`) e usa `lazyPlugins` e o plugin do React com `compiler: true`; nada disso é necessário, então o `vite.config.ts` usa `defineConfig` do `vite` e `react()` simples. **Modo claro/escuro só pelo sistema** (script no `app.blade.php`): o cookie `appearance` e a tela de aparência do kit foram descartados. **Painel provisório em `/dashboard`** e a barra lateral só com "Painel": cada tarefa da Fase 6 acrescenta o seu item. |
+| 2026-12-14 | F6-01 (achado) | **O `.npmrc` do projeto já existia** (com `audit=true` a mais que o do kit) e o `cp -n` o preservou. **Conferência de imports:** meu primeiro script de conferência de imports (`ls a.ts a.tsx`) acusava quase tudo como ausente porque o `ls` falha se **qualquer** extensão não existe; refeito com `[ -e ]`. ⚠️ Deslize: usei a senha do banco na linha de comando do `mysql` para contar sessões (não foi impressa, mas aparece em `ps` por um instante); contra a regra da F4-04, **não repetir** (usar `MYSQL_PWD` ou arquivo de opções). |
+| 2026-12-14 | F6-01 (concluída) | **F6-01 marcada `[x]`.** Suíte **2.674 testes (19.084 asserções)**, `pint` ok, **20 mutações: 20 mortas**, build e `tsc` sem erro; migration `sessions` aplicada no banco real **depois de um backup**. **Fica com o Carlos:** olhar `/login` num navegador (o Chromium do Playwright não está instalado aqui) e, quando quiser, reiniciar os serviços do bot. Próxima: **F6-02** (usuários e login: tabela `users`, papéis, `AdminUserSeeder`, mensagens em português). |
 | | | |

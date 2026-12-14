@@ -402,6 +402,17 @@ class LegacyReconcileTest extends TestCase
             ->assertExitCode(0);
     }
 
+    public function test_comando_nao_avisa_por_causa_de_contas_do_painel(): void
+    {
+        $this->cenarioBasico();
+        $this->importar();
+        AuditLog::factory()->panel()->create(['subject_type' => 'user']);
+
+        $this->artisan('legacy:reconcile')
+            ->doesntExpectOutputToContain('audit_logs já tem registros')
+            ->assertExitCode(0);
+    }
+
     public function test_comando_falha_com_mensagem_quando_falta_tabela_no_legado(): void
     {
         Schema::connection('legacy')->drop('receipts');

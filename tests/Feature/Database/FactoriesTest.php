@@ -238,7 +238,7 @@ class FactoriesTest extends TestCase
         $this->assertSame('create', $log->action);
         $this->assertNull($log->before);
         $this->assertNotNull($log->after);
-        $this->assertNotNull($log->user);
+        $this->assertNotNull($log->telegramUser);
     }
 
     public function test_custo_da_ia_segue_a_tabela_de_precos_do_haiku_sem_float(): void

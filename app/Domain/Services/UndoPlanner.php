@@ -269,6 +269,7 @@ final class UndoPlanner
             AuditSubject::Member => ['devedor', 'devedores', false],
             AuditSubject::Origin => ['origem', 'origens', true],
             AuditSubject::Category => ['categoria', 'categorias', true],
+            AuditSubject::User => ['usuário', 'usuários', false],
         };
 
         $listed = implode(', ', array_map(fn (int $id): string => "#{$id}", array_slice($ids, 0, self::LISTED_IDS)));

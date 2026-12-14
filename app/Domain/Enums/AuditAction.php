@@ -20,4 +20,8 @@ enum AuditAction: string
     case Archive = 'archive';
     case Unarchive = 'unarchive';
     case Undo = 'undo';
+
+    /** Só em contas do painel (F6-05): conta não é arquivada nem excluída. */
+    case Disable = 'disable';
+    case Enable = 'enable';
 }

@@ -2,7 +2,10 @@
 
 namespace App\Actions\Users;
 
+use App\Domain\Actions\UserChange;
+use App\Domain\Enums\AuditAction;
 use App\Domain\Enums\Role;
+use App\Domain\Services\AuditRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +25,11 @@ use Illuminate\Validation\ValidationException;
  */
 class UpdateUser
 {
-    public function __construct(private ActiveAdmins $admins, private RevokeSessions $sessoes) {}
+    public function __construct(
+        private ActiveAdmins $admins,
+        private RevokeSessions $sessoes,
+        private AuditRecorder $audit,
+    ) {}
 
     /**
      * @param  array{name: string, email: string, role: string, password?: string|null}  $data
@@ -57,6 +64,7 @@ class UpdateUser
 
             // Como a conta estava: o link de redefinição é guardado pelo e-mail de antes.
             $comoEstava = clone $target;
+            $antes = UserChange::snapshot($target);
 
             $target->fill(['name' => $data['name'], 'email' => $data['email']]);
             $target->forceFill(['role' => $papelNovo]);
@@ -73,6 +81,13 @@ class UpdateUser
 
             if ($trocaSenha || $target->wasChanged('email')) {
                 Password::deleteToken($comoEstava);
+            }
+
+            // Salvar sem mudar nada não entra no histórico.
+            if ($trocaSenha || UserChange::snapshot($target) !== $antes) {
+                $this->audit->recordPanel((int) $actor->getKey(), AuditAction::Update, [
+                    UserChange::between($antes, $target, $trocaSenha),
+                ]);
             }
 
             return $papelAntes;

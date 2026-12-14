@@ -2,8 +2,12 @@
 
 namespace App\Actions\Users;
 
+use App\Domain\Actions\UserChange;
+use App\Domain\Enums\AuditAction;
 use App\Domain\Enums\Role;
+use App\Domain\Services\AuditRecorder;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -14,6 +18,8 @@ use Illuminate\Support\Facades\Log;
  */
 class CreateUser
 {
+    public function __construct(private AuditRecorder $audit) {}
+
     /**
      * @param  array{name: string, email: string, password: string, role: string}  $data
      */
@@ -21,13 +27,20 @@ class CreateUser
     {
         $papel = Role::from($data['role']);
 
-        $user = new User([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-        ]);
+        // A conta e o registro dela no histórico ficam juntos: ou os dois, ou nenhum.
+        $user = DB::transaction(function () use ($actor, $data, $papel): User {
+            $user = new User([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+            ]);
 
-        $user->forceFill(['role' => $papel])->save();
+            $user->forceFill(['role' => $papel])->save();
+
+            $this->audit->recordPanel((int) $actor->getKey(), AuditAction::Create, [UserChange::created($user)]);
+
+            return $user;
+        });
 
         // 🔒 Só ids e papel: nunca e-mail nem senha no log.
         Log::info('painel.usuario_criado', ['id' => $user->getKey(), 'por' => $actor->getKey(), 'papel' => $papel->value]);

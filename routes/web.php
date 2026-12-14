@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -11,6 +12,9 @@ Route::redirect('/', '/dashboard')->name('home');
 // ganha também `role:admin`. Um teste confere que nenhuma rota com `auth` fica sem `active`.
 Route::middleware(['auth', 'active'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+
+    // Histórico (F6-05), só leitura e para os dois papéis (o das contas, só o administrador: veja o controller).
+    Route::get('historico', [HistoryController::class, 'index'])->name('history.index');
 
     // Tela de usuários (F6-04): só o administrador. Um teste confere que TODA rota de `usuarios` tem `role:admin`.
     Route::middleware('role:admin')->prefix('usuarios')->name('users.')->group(function () {

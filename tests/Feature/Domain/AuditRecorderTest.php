@@ -15,7 +15,9 @@ use App\Models\Movement;
 use App\Models\PendingAction;
 use App\Models\Receipt;
 use App\Models\TelegramUser;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -171,5 +173,35 @@ class AuditRecorderTest extends TestCase
         $this->assertSame($lancamento->group_id, $logs[0]->group_id);
         $this->assertSame((string) $recebimento->value, $logs[1]->after['value']);
         $this->assertSame($categoria->name, $logs[2]->after['name']);
+    }
+
+    public function test_do_painel_grava_o_autor_sem_telegram_nem_pendencia(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        $this->gravador->recordPanel($admin->id, AuditAction::Create, [new ReceiptChange(5, null, ['value' => '1.00'])]);
+
+        $log = AuditLog::query()->sole();
+        $this->assertSame($admin->id, (int) $log->user_id);
+        $this->assertNull($log->telegram_user_id);
+        $this->assertNull($log->pending_action_id);
+        $this->assertSame(['receipt', 5, 'create'], [$log->subject_type, $log->subject_id, $log->action]);
+    }
+
+    /** O bot roda o código novo antes de o banco ser migrado: a gravação dele não pode citar a coluna do painel. */
+    public function test_a_gravacao_do_bot_nao_cita_a_coluna_do_painel(): void
+    {
+        $insercoes = [];
+        DB::listen(function ($consulta) use (&$insercoes): void {
+            if (str_starts_with($consulta->sql, 'insert into `audit_logs`')) {
+                $insercoes[] = $consulta->sql;
+            }
+        });
+
+        $this->gravador->record($this->usuario->id, null, AuditAction::Create, [new ReceiptChange(1, null, ['value' => '1.00'])]);
+
+        $this->assertCount(1, $insercoes);
+        $this->assertStringContainsString('`telegram_user_id`', $insercoes[0]);
+        $this->assertStringNotContainsString('`user_id`', $insercoes[0]);
     }
 }

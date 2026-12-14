@@ -63,6 +63,8 @@ grep -h 'reset-password' storage/logs/laravel-*.log | tail -3
 
 **Usuários (só administrador):** o menu "Usuários" (`/usuarios`) lista as contas e deixa o administrador **criar** (já com senha), **editar** (nome, e-mail, papel e, se quiser, uma senha nova), **desativar** e **reativar**. Ninguém é apagado: conta desativada perde o acesso e todas as sessões na hora, e pode voltar depois com a mesma senha e o mesmo papel. Papéis: *Administrador* vê tudo e gerencia usuários; *Visualizador* só vê e exporta. Regras que o servidor impõe (a tela só reflete): ninguém desativa a si mesmo, ninguém tira o próprio papel de administrador, e a **última conta de administrador ativa** não pode ser desativada nem rebaixada. Trocar a senha de uma conta encerra as sessões dela (menos a sua, se for a sua própria senha). Trocar a senha ou o e-mail, ou desativar a conta, também anula um link de "esqueci a senha" pedido antes. A senha segue a regra de sempre: 12 caracteres ou mais, com letra e número. O log (`painel.usuario_*`) guarda só ids, nunca e-mail nem senha.
 
+**Histórico (os dois papéis):** o menu "Histórico" (`/historico`) mostra, do mais novo para o mais antigo, o que o bot e o painel gravaram: quando, quem, o que fez e o que mudou. É só consulta. As mudanças em contas do painel aparecem **só para o administrador**, e senha nunca é gravada (fica apenas que foi trocada). O `/desfazer` do bot continua desfazendo só o que foi feito no Telegram.
+
 ## Subir, parar e acompanhar
 
 São **dois serviços**, e os dois são necessários:

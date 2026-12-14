@@ -654,6 +654,7 @@ final class PreviewFormatter
             AuditSubject::Member => 'Devedor',
             AuditSubject::Origin => 'Origem',
             AuditSubject::Category => 'Categoria',
+            AuditSubject::User => 'Usuário',
         };
     }
 

@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\AuditLog;
 use App\Models\TelegramUser;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -25,5 +26,14 @@ class AuditLogFactory extends Factory
             'before' => null,
             'after' => ['value' => '10.00', 'period' => '2027-01'],
         ];
+    }
+
+    /** Feita pelo painel: autor `users.id`, sem Telegram. */
+    public function panel(?User $autor = null): static
+    {
+        return $this->state(fn (): array => [
+            'telegram_user_id' => null,
+            'user_id' => $autor?->getKey() ?? User::factory()->admin(),
+        ]);
     }
 }

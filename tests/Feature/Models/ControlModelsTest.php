@@ -146,7 +146,7 @@ class ControlModelsTest extends TestCase
         $this->assertSame(42, $log->subject_id);
         $this->assertInstanceOf(CarbonInterface::class, $log->created_at);
         $this->assertFalse(Schema::hasColumn('audit_logs', 'updated_at'));
-        $this->assertSame($usuario->id, $log->user->id);
+        $this->assertSame($usuario->id, $log->telegramUser->id);
         $this->assertSame($pendencia->id, $log->pendingAction->id);
         $this->assertCount(1, $pendencia->auditLogs);
     }

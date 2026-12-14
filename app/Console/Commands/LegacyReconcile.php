@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Domain\Enums\AuditSubject;
 use App\Domain\Legacy\LegacyImportException;
 use App\Domain\Legacy\LegacyReconciler;
 use App\Domain\Legacy\LegacyReconcileResult;
@@ -39,7 +40,7 @@ class LegacyReconcile extends Command
             return self::FAILURE;
         }
 
-        if (DB::table('audit_logs')->exists()) {
+        if (DB::table('audit_logs')->where('subject_type', '!=', AuditSubject::User->value)->exists()) {
             $this->components->warn(
                 'audit_logs já tem registros: o bot gravou dados novos, então diferenças em relação ao legado são esperadas.'
             );

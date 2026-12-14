@@ -5,6 +5,7 @@ namespace Tests\Unit\Enums;
 use App\Domain\Actions\EntityChange;
 use App\Domain\Actions\MovementChange;
 use App\Domain\Actions\ReceiptChange;
+use App\Domain\Actions\UserChange;
 use App\Domain\Enums\AuditSubject;
 use App\Domain\Enums\DecisionStatus;
 use App\Domain\Enums\EntityKind;
@@ -13,6 +14,7 @@ use App\Models\Member;
 use App\Models\Movement;
 use App\Models\Origin;
 use App\Models\Receipt;
+use App\Models\User;
 use PHPUnit\Framework\TestCase;
 
 /** O assunto de uma linha de `audit_logs` e o resultado de uma decisão (F2-05). Puro: sem banco. */
@@ -21,7 +23,7 @@ class AuditSubjectTest extends TestCase
     public function test_os_textos_gravados_no_log_nao_mudam(): void
     {
         $this->assertSame(
-            ['movement', 'receipt', 'member', 'origin', 'category'],
+            ['movement', 'receipt', 'member', 'origin', 'category', 'user'],
             array_map(fn (AuditSubject $assunto): string => $assunto->value, AuditSubject::cases()),
         );
     }
@@ -40,6 +42,7 @@ class AuditSubjectTest extends TestCase
         $this->assertSame(AuditSubject::Member, AuditSubject::forChange(new EntityChange(EntityKind::Member, 1, null, [])));
         $this->assertSame(AuditSubject::Origin, AuditSubject::forChange(new EntityChange(EntityKind::Origin, 1, null, [])));
         $this->assertSame(AuditSubject::Category, AuditSubject::forChange(new EntityChange(EntityKind::Category, 1, null, [])));
+        $this->assertSame(AuditSubject::User, AuditSubject::forChange(new UserChange(1, null, [])));
     }
 
     public function test_cada_assunto_aponta_para_o_seu_modelo(): void
@@ -49,6 +52,7 @@ class AuditSubjectTest extends TestCase
         $this->assertSame(Member::class, AuditSubject::Member->modelClass());
         $this->assertSame(Origin::class, AuditSubject::Origin->modelClass());
         $this->assertSame(Category::class, AuditSubject::Category->modelClass());
+        $this->assertSame(User::class, AuditSubject::User->modelClass());
     }
 
     public function test_os_modelos_de_entidade_batem_com_os_de_entity_kind(): void

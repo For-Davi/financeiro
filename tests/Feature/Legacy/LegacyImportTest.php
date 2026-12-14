@@ -473,6 +473,18 @@ class LegacyImportTest extends TestCase
         $this->assertSame(['Criado pelo bot'], Member::pluck('name')->all());
     }
 
+    public function test_fresh_nao_e_barrado_por_historico_de_contas_do_painel(): void
+    {
+        $this->cenarioBasico();
+        Member::factory()->create(['name' => 'Apagado pelo fresh']);
+        AuditLog::factory()->panel()->create(['subject_type' => 'user']);
+
+        $this->importar(fresh: true);
+
+        $this->assertNotContains('Apagado pelo fresh', Member::pluck('name')->all());
+        $this->assertSame(1, AuditLog::query()->count());
+    }
+
     public function test_fresh_com_erro_no_meio_desfaz_a_limpeza(): void
     {
         $this->inserir('members', [['id' => 1, 'name' => 'Fulano']]);

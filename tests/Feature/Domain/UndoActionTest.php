@@ -561,4 +561,35 @@ class UndoActionTest extends TestCase
         $this->assertCount(1, $erros);
         $this->assertStringContainsString("#{$id} mudou depois dessa ação", $erros[0]);
     }
+
+    // ---------------------------------------------------------------------
+    // F6-05: o painel também audita, e o /desfazer continua só do Telegram
+    // ---------------------------------------------------------------------
+
+    public function test_o_que_foi_feito_no_painel_nunca_e_desfeito_pelo_bot(): void
+    {
+        $this->assertNull($this->planejador->lastUndoable($this->autor->id));
+
+        AuditLog::factory()->panel()->create(['subject_type' => 'movement']);
+        $this->assertNull($this->planejador->lastUndoable($this->autor->id));
+
+        $doBot = $this->confirmar($this->propostaDeLancar($this->devedor));
+        AuditLog::factory()->panel()->create(['subject_type' => 'movement']);
+
+        $this->assertSame($doBot->id, $this->planejador->lastUndoable($this->autor->id)?->id);
+    }
+
+    public function test_linha_mudada_pelo_painel_vira_conflito_no_desfazer(): void
+    {
+        $doBot = $this->confirmar($this->propostaDeLancar($this->devedor));
+        $lancamento = Movement::query()->sole();
+
+        $lancamento->forceFill(['value' => '1.00'])->save();
+        AuditLog::factory()->panel()->create(['subject_type' => 'movement', 'subject_id' => $lancamento->id, 'action' => 'update']);
+
+        $plano = $this->planejador->plan(new UndoProposal($doBot->id, $this->autor->id));
+
+        $this->assertNotEmpty($plano->issues);
+        $this->assertStringContainsString("#{$lancamento->id} mudou depois dessa ação", $plano->issues[0]->message);
+    }
 }

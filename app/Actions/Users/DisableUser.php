@@ -2,6 +2,9 @@
 
 namespace App\Actions\Users;
 
+use App\Domain\Actions\UserChange;
+use App\Domain\Enums\AuditAction;
+use App\Domain\Services\AuditRecorder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -22,7 +25,11 @@ use Illuminate\Validation\ValidationException;
  */
 class DisableUser
 {
-    public function __construct(private ActiveAdmins $admins, private RevokeSessions $sessoes) {}
+    public function __construct(
+        private ActiveAdmins $admins,
+        private RevokeSessions $sessoes,
+        private AuditRecorder $audit,
+    ) {}
 
     /** @throws ValidationException */
     public function handle(User $actor, User $target): void
@@ -48,9 +55,12 @@ class DisableUser
                 throw ValidationException::withMessages(['user' => __('users.cannot_disable_self')]);
             }
 
+            $antes = UserChange::snapshot($target);
+
             $target->forceFill(['disabled_at' => now(), 'remember_token' => Str::random(60)])->save();
             $this->sessoes->handle($target);
             Password::deleteToken($target);
+            $this->audit->recordPanel((int) $actor->getKey(), AuditAction::Disable, [UserChange::between($antes, $target)]);
 
             return true;
         });

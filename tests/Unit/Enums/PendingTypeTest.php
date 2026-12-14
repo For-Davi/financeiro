@@ -77,7 +77,7 @@ class PendingTypeTest extends TestCase
     {
         // O default da AuditLogFactory é 'create'; o /desfazer (F2-09) lê estes textos e grava 'undo'.
         $this->assertSame(
-            ['create', 'update', 'delete', 'archive', 'unarchive', 'undo'],
+            ['create', 'update', 'delete', 'archive', 'unarchive', 'undo', 'disable', 'enable'],
             array_map(fn (AuditAction $acao): string => $acao->value, AuditAction::cases()),
         );
     }

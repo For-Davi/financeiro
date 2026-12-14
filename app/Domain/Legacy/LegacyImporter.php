@@ -2,6 +2,7 @@
 
 namespace App\Domain\Legacy;
 
+use App\Domain\Enums\AuditSubject;
 use App\Domain\Enums\OriginKind;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Collection;
@@ -121,7 +122,8 @@ class LegacyImporter
      */
     private function wipeTarget(): void
     {
-        if ($this->target->table('audit_logs')->exists()) {
+        // Contas do painel não contam: não são dados que o legado teria, e o `--fresh` não as apaga.
+        if ($this->target->table('audit_logs')->where('subject_type', '!=', AuditSubject::User->value)->exists()) {
             throw new LegacyImportException(
                 '--fresh recusado: audit_logs já tem registros, ou seja, o bot gravou dados novos que não existem '
                 .'no legado. Apagar as tabelas de domínio destruiria esse trabalho.'

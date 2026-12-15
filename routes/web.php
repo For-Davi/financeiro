@@ -7,6 +7,7 @@ use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MovementController;
 use App\Http\Controllers\OriginController;
 use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,9 @@ Route::redirect('/', '/dashboard')->name('home');
 Route::middleware(['auth', 'active'])->group(function () {
     // Dashboard (F6-08), só leitura e para os dois papéis.
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Baixar o que está filtrado em PDF ou XLSX (F6-09): só leitura, para os dois papéis.
+    Route::get('relatorios', [ReportController::class, 'download'])->name('reports.download');
 
     // Histórico (F6-05), só leitura e para os dois papéis (o das contas, só o administrador: veja o controller).
     Route::get('historico', [HistoryController::class, 'index'])->name('history.index');

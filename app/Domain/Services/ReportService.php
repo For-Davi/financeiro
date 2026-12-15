@@ -10,7 +10,7 @@ use App\Domain\Reports\ReportFilter;
 use App\Domain\Reports\ReportMovement;
 use App\Domain\Reports\ReportPdf;
 use App\Domain\Reports\ReportReceipt;
-use App\Domain\Reports\ReportTooLargeException;
+use App\Domain\Reports\ReportResources;
 use App\Domain\Reports\ReportXlsx;
 use App\Domain\Support\Money;
 use App\Domain\Support\NameNormalizer;
@@ -49,7 +49,6 @@ final class ReportService
      *
      * @throws InvalidArgumentException competência inicial depois da final, devedor/origem/categoria que não existem, ou
      *                                  filtro de origem/categoria num tipo que não o aceita
-     * @throws ReportTooLargeException se o recorte passa de `financeiro.reports.max_rows` linhas
      */
     public function report(ReportType $type, ReportFilter $filter, ?CarbonImmutable $now = null): DebtReport
     {
@@ -82,12 +81,8 @@ final class ReportService
             ->when($filter->categoryId !== null, fn (Builder $q) => $q->where('category_id', $filter->categoryId));
         $receipts = $type->hasReceipts() ? $this->scoped(Receipt::query(), $filter) : null;
 
-        $rows = $movements->count() + ($receipts?->count() ?? 0);
-        $max = (int) config('financeiro.reports.max_rows');
-
-        if ($rows > $max) {
-            throw ReportTooLargeException::for($rows, $max);
-        }
+        // Sem teto de linhas: quem limita é o formato (o PDF, no ReportFiles). O recorte grande só pede mais folga.
+        ReportResources::reserve();
 
         $members = $this->members(
             $movements->with(['origin', 'category'])->get(),

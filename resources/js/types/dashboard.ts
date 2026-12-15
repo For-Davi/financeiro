@@ -9,6 +9,14 @@ export type DashboardFilters = {
     categoria: number | null;
 };
 
+/** Um relatório que dá para baixar com o filtro atual (F6-09). */
+export type ReportTypeOption = {
+    value: string;
+    label: string;
+    /** Falso quando o recorte passa do limite de linhas do PDF: só o XLSX, que não tem limite. */
+    fits_pdf: boolean;
+};
+
 /**
  * Uma barra (ou par de barras): competência, ano, devedor, origem ou categoria. Os decimais (`launched`, `received`)
  * servem só para medir a barra; o que se lê é o `*_label`, pronto do servidor. Sem recebimentos no recorte (filtro de

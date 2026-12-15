@@ -5,6 +5,7 @@ namespace App\Ai\Tools\Support;
 use App\Domain\Enums\ReportFormat;
 use App\Domain\Reports\DebtReport;
 use App\Domain\Reports\ReportFileName;
+use App\Domain\Services\ReportFiles;
 
 /**
  * Um relatório que o modelo pediu e a tool já conferiu: os **dados** (lidos na hora do pedido) e o formato. O arquivo
@@ -19,9 +20,12 @@ final readonly class ReportRequest
         public ReportFormat $format,
     ) {}
 
-    /** Dois pedidos iguais (mesmo recorte e formato) viram um arquivo só. */
+    /**
+     * Dois pedidos que dariam o mesmo arquivo (mesmo recorte e formato de saída) viram um só: um PDF grande demais sai
+     * em XLSX, então pedir os dois formatos dele gera uma planilha, não duas.
+     */
     public function key(): string
     {
-        return ReportFileName::for($this->report, $this->format->extension());
+        return ReportFileName::for($this->report, ReportFiles::formatFor($this->report, $this->format)->extension());
     }
 }

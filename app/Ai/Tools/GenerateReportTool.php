@@ -12,8 +12,8 @@ use App\Domain\Enums\ReportType;
 use App\Domain\Reports\DebtReport;
 use App\Domain\Reports\ReportFilter;
 use App\Domain\Reports\ReportLayouts;
-use App\Domain\Reports\ReportTooLargeException;
 use App\Domain\Services\BalanceTotals;
+use App\Domain\Services\ReportFiles;
 use App\Domain\Services\ReportService;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Ai\Tools\Request;
@@ -28,8 +28,8 @@ use Stringable;
  * `AgentHandler` depois da resposta do modelo, a partir da {@see ReportOutbox} desta mensagem. Ao modelo volta um
  * resumo com os números (para ele não somar de cabeça) e a orientação de que o arquivo **ainda vai** ser enviado.
  *
- * Recorte sem nenhum registro não vira arquivo (um PDF escrito "Nenhum registro encontrado" não ajuda ninguém); recorte
- * grande demais (`financeiro.reports.max_rows`) volta como erro pedindo um filtro menor.
+ * Recorte sem nenhum registro não vira arquivo (um PDF escrito "Nenhum registro encontrado" não ajuda ninguém). PDF com
+ * linhas demais (`financeiro.reports.max_rows`) sai em XLSX, e o modelo recebe o aviso.
  */
 final class GenerateReportTool extends ReadTool
 {
@@ -85,11 +85,7 @@ final class GenerateReportTool extends ReadTool
             throw new ToolInputException(sprintf('Já há %d relatórios a caminho nesta mensagem. Peça os outros em uma próxima mensagem.', ReportOutbox::MAX_PER_MESSAGE));
         }
 
-        try {
-            $report = $this->reports->report($type, new ReportFilter($member[0] ?? null, $from, $to, $origin[0] ?? null, $category[0] ?? null));
-        } catch (ReportTooLargeException $e) {
-            throw new ToolInputException($e->getMessage());
-        }
+        $report = $this->reports->report($type, new ReportFilter($member[0] ?? null, $from, $to, $origin[0] ?? null, $category[0] ?? null));
 
         $context = [
             'relatorio' => $report->title(),
@@ -115,13 +111,18 @@ final class GenerateReportTool extends ReadTool
             $this->outbox->add($pedido);
         }
 
+        // PDF grande demais sai em XLSX (ReportFiles): o modelo precisa saber para não prometer o PDF.
+        $actual = ReportFiles::formatFor($report, $format);
+
         return ToolPresenter::compact([
             'gerado' => true,
-            'formato' => $format->label(),
+            'formato' => $actual->label(),
+            ...($actual === $format ? [] : ['aviso' => ReportFiles::limitNotice()]),
             ...$context,
             ...$this->numbers($report),
             'orientacao' => 'O arquivo será enviado ao usuário pelo sistema logo depois da sua resposta: diga numa frase que o relatório está a caminho. '
-                .'Não diga que já foi enviado e não repita a tabela. Se citar números, use só os daqui.',
+                .'Não diga que já foi enviado e não repita a tabela. Se citar números, use só os daqui.'
+                .($actual === $format ? '' : ' Diga que ele vai em XLSX e por quê (campo aviso).'),
         ]);
     }
 

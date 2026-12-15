@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import BarList from '@/components/dashboard/bar-list';
 import ColumnChart from '@/components/dashboard/column-chart';
+import ExportCard from '@/components/dashboard/export-card';
 import PeriodFields from '@/components/dashboard/period-fields';
 import Totals from '@/components/dashboard/totals';
 import FilterBar from '@/components/ledger/filter-bar';
@@ -13,6 +14,7 @@ import type {
     ChartGroup,
     DashboardFilters,
     DashboardTotals,
+    ReportTypeOption,
 } from '@/types/dashboard';
 import type { Lookup, MovementRow, Paginated } from '@/types/ledger';
 
@@ -29,6 +31,8 @@ type Props = {
     by_member: ChartGroup[];
     by_origin: ChartGroup[];
     by_category: ChartGroup[];
+    report_types: ReportTypeOption[];
+    pdf_max_rows: number;
     movements: Paginated<MovementRow>;
     members: Lookup[];
     origins: Lookup[];
@@ -46,6 +50,8 @@ export default function Dashboard({
     by_member: byMember,
     by_origin: byOrigin,
     by_category: byCategory,
+    report_types: reportTypes,
+    pdf_max_rows: pdfMaxRows,
     movements,
     members,
     origins,
@@ -125,6 +131,12 @@ export default function Dashboard({
                         recebido e saldo ficam ocultos.
                     </p>
                 )}
+
+                <ExportCard
+                    filters={filters}
+                    types={reportTypes}
+                    pdfMaxRows={pdfMaxRows}
+                />
 
                 <Totals totals={totals} />
 

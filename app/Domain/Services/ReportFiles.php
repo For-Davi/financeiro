@@ -15,8 +15,8 @@ use App\Domain\Reports\ReportXlsx;
  * legenda. Não busca dado nenhum (quem busca é o {@see ReportService}); o mesmo relatório gera os dois formatos, então
  * PDF e planilha nunca mostram números diferentes.
  *
- * Gerar o PDF custa tempo e memória (~2 s e ~150 MB no teto de linhas, F4-01): quem chama decide **quando**, e o bot o
- * faz depois da resposta do modelo, fora da conversa com a API.
+ * Gerar o PDF custa tempo e memória (no limite de linhas, até ~10 s e ~400 MB no extrato, F6-09): quem chama decide
+ * **quando**, e o bot o faz depois da resposta do modelo, fora da conversa com a API.
  */
 final class ReportFiles
 {
@@ -25,16 +25,47 @@ final class ReportFiles
         private readonly ReportXlsx $xlsx,
     ) {}
 
+    /** O arquivo sai no formato pedido, menos o PDF grande demais, que sai em XLSX com o motivo na legenda. */
     public function make(DebtReport $report, ReportFormat $format): ReportDocument
     {
+        $actual = self::formatFor($report, $format);
+        $caption = self::caption($report, $actual);
+
         return new ReportDocument(
-            format: $format,
-            filename: ReportFileName::for($report, $format->extension()),
-            contents: match ($format) {
+            format: $actual,
+            filename: ReportFileName::for($report, $actual->extension()),
+            contents: match ($actual) {
                 ReportFormat::Pdf => $this->pdf->pdf($report),
                 ReportFormat::Xlsx => $this->xlsx->xlsx($report),
             },
-            caption: self::caption($report, $format),
+            caption: $actual === $format ? $caption : $caption."\n".self::limitNotice(),
+        );
+    }
+
+    /**
+     * Um PDF com estas quantidades é desenhado? O limite (`financeiro.reports.max_rows`) conta só as linhas que o tipo
+     * mostra, e o saldo geral não mostra nenhuma: ele é sempre pequeno. O XLSX não tem limite.
+     */
+    public static function fitsInPdf(ReportType $type, int $movements, int $receipts): bool
+    {
+        return $type === ReportType::Balance
+            || $movements + ($type->hasReceipts() ? $receipts : 0) <= (int) config('financeiro.reports.max_rows');
+    }
+
+    /** O formato que de fato sai quando se pede `$wanted`. */
+    public static function formatFor(DebtReport $report, ReportFormat $wanted): ReportFormat
+    {
+        $totals = $report->totals;
+
+        return self::fitsInPdf($report->type, $totals->movementCount, $totals->receiptCount) ? $wanted : ReportFormat::Xlsx;
+    }
+
+    /** O aviso de que o pedido de PDF virou planilha. */
+    public static function limitNotice(): string
+    {
+        return sprintf(
+            'O PDF vai até %s linhas e esse recorte passa disso, então o arquivo é em XLSX (planilha do Excel), que não tem limite.',
+            number_format((int) config('financeiro.reports.max_rows'), 0, ',', '.'),
         );
     }
 

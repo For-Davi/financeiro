@@ -4,7 +4,6 @@ namespace Tests\Feature\Reports;
 
 use App\Domain\Reports\DebtReport;
 use App\Domain\Reports\ReportFilter;
-use App\Domain\Reports\ReportTooLargeException;
 use App\Domain\Services\ReportService;
 use App\Domain\Support\Period;
 use App\Models\Category;
@@ -335,32 +334,20 @@ class ReportServiceTest extends TestCase
         $this->assertSame('todas', $r(null, null));
     }
 
-    public function test_recusa_o_que_passa_do_teto_de_linhas_somando_lancamentos_e_recebimentos(): void
+    public function test_o_servico_nao_recusa_recorte_grande_quem_tem_limite_e_o_pdf(): void
     {
-        config(['financeiro.reports.max_rows' => 5]);
+        config(['financeiro.reports.max_rows' => 2]);
         $fulano = $this->membro('Fulano');
         $origem = Origin::factory()->create();
 
         foreach (range(1, 3) as $i) {
             $this->mov($fulano, $origem, '1.00', '2027-01');
-        }
-        $this->rec($fulano, '1.00', '2027-01');
-        $this->rec($fulano, '1.00', '2027-01');
-
-        $this->assertFalse($this->relatorio()->isEmpty(), 'exatamente no teto ainda passa');
-
-        $this->rec($fulano, '1.00', '2027-01');
-
-        try {
-            $this->relatorio();
-            $this->fail('devia recusar');
-        } catch (ReportTooLargeException $e) {
-            $this->assertStringContainsString('6 linhas', $e->getMessage());
-            $this->assertStringContainsString('o máximo é 5', $e->getMessage());
-            $this->assertStringContainsString('Filtre por um devedor', $e->getMessage());
+            $this->rec($fulano, '1.00', '2027-01');
         }
 
-        $this->assertNotNull($this->relatorio(new ReportFilter(null, Period::parse('2030-01'), Period::parse('2030-02'))), 'um recorte menor passa');
+        $totais = $this->relatorio()->totals;
+
+        $this->assertSame([3, 3], [$totais->movementCount, $totais->receiptCount]);
     }
 
     public function test_a_hora_do_relatorio_e_a_de_agora_ou_a_informada(): void

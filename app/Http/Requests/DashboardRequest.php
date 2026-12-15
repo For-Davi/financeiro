@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Domain\Enums\ReportType;
 use App\Domain\Queries\MovementFilter;
 use App\Domain\Queries\ReceiptFilter;
 use App\Domain\Support\Period;
@@ -108,6 +109,21 @@ class DashboardRequest extends LedgerFilterRequest
         [$from, $to] = $this->range();
 
         return new ReceiptFilter(memberId: $this->selected('devedor'), periodFrom: $from, periodTo: $to);
+    }
+
+    /**
+     * Os relatórios que dá para baixar com o filtro atual (F6-09); o primeiro é o sugerido. Com origem ou categoria só
+     * os que não têm recebimento, pelo mesmo motivo de {@see self::receiptFilter()}.
+     *
+     * @return list<ReportType>
+     */
+    public function reportTypes(): array
+    {
+        return match (true) {
+            $this->selected('origem') !== null => [ReportType::Origin, ReportType::Category],
+            $this->selected('categoria') !== null => [ReportType::Category, ReportType::Origin],
+            default => ReportType::cases(),
+        };
     }
 
     /**

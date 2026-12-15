@@ -204,11 +204,14 @@ return [
     */
 
     'reports' => [
-        // Linhas (lançamentos + recebimentos) que um relatório aceita. Acima disso o serviço recusa e pede um recorte menor:
-        // o dompdf monta o PDF inteiro na memória e o bot é UM processo só (polling), então um PDF lento congela todos os chats
-        // e uma falta de memória derrubaria o nutgram:run (erro fatal, não dá para capturar).
-        // Medido na F4-01 (dompdf 3, PHP 8.3): 1.000 linhas = 2,3 s e ~150 MB; 3.000 = 16 s e ~300 MB; 6.000 = 56 s e ~580 MB.
+        // Linhas (lançamentos + recebimentos) que um **PDF** aceita; acima disso o arquivo sai em XLSX, que não tem limite
+        // (F6-09). O dompdf monta o PDF inteiro na memória e o bot é UM processo só (polling), então um PDF lento congela todos
+        // os chats. Medido com 1.000 linhas: até ~4 s e ~170 MB; no extrato, ~9 s e ~390 MB.
         'max_rows' => (int) env('FINANCEIRO_REPORT_MAX_ROWS', 1000),
+
+        // Folga para gerar o arquivo, só na requisição ou no processo que o pede (o PHP costuma vir com 128M e 30 s).
+        'memory_limit' => env('FINANCEIRO_REPORT_MEMORY_LIMIT', '1024M'),
+        'time_limit' => (int) env('FINANCEIRO_REPORT_TIME_LIMIT', 600),
     ],
 
 ];

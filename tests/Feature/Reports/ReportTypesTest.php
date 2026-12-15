@@ -10,7 +10,6 @@ use App\Domain\Reports\ReportFileName;
 use App\Domain\Reports\ReportFilter;
 use App\Domain\Reports\ReportLayouts;
 use App\Domain\Reports\ReportPdf;
-use App\Domain\Reports\ReportTooLargeException;
 use App\Domain\Reports\ReportXlsx;
 use App\Domain\Services\ReportFiles;
 use App\Domain\Services\ReportService;
@@ -242,15 +241,40 @@ class ReportTypesTest extends TestCase
         $this->relatorio(ReportType::Category, new ReportFilter(categoryId: 999_999));
     }
 
-    public function test_o_teto_de_linhas_de_cada_tipo_conta_so_o_que_ele_le(): void
+    public function test_o_limite_do_pdf_conta_so_o_que_cada_tipo_mostra(): void
     {
-        // 7 lançamentos + 2 recebimentos = 9 linhas: por origem só 7 entram.
+        // 7 lançamentos + 2 recebimentos = 9 linhas: por origem e por categoria só os 7 contam; o saldo geral não lista nada.
+        $saiEm = fn (ReportType $tipo, ReportFormat $pedido = ReportFormat::Pdf): ReportFormat => ReportFiles::formatFor($this->relatorio($tipo), $pedido);
+
         config(['financeiro.reports.max_rows' => 7]);
 
-        $this->assertSame(7, $this->relatorio(ReportType::Origin)->totals->movementCount, 'exatamente no teto ainda passa');
+        $this->assertSame(ReportFormat::Pdf, $saiEm(ReportType::Origin), 'exatamente no limite ainda é PDF');
+        $this->assertSame(ReportFormat::Pdf, $saiEm(ReportType::Category));
+        $this->assertSame(ReportFormat::Xlsx, $saiEm(ReportType::Debts));
+        $this->assertSame(ReportFormat::Xlsx, $saiEm(ReportType::Statement));
 
-        $this->expectException(ReportTooLargeException::class);
-        $this->relatorio(ReportType::Statement);
+        config(['financeiro.reports.max_rows' => 6]);
+
+        $this->assertSame(ReportFormat::Xlsx, $saiEm(ReportType::Origin));
+        $this->assertSame(ReportFormat::Pdf, $saiEm(ReportType::Balance), 'o saldo geral é sempre pequeno');
+        $this->assertSame(ReportFormat::Xlsx, $saiEm(ReportType::Balance, ReportFormat::Xlsx));
+    }
+
+    public function test_pdf_grande_demais_sai_em_xlsx_com_o_motivo_na_legenda(): void
+    {
+        config(['financeiro.reports.max_rows' => 6]);
+
+        $documento = app(ReportFiles::class)->make($this->relatorio(ReportType::Debts), ReportFormat::Pdf);
+
+        $this->assertSame(ReportFormat::Xlsx, $documento->format);
+        $this->assertStringEndsWith('.xlsx', $documento->filename);
+        $this->assertStringStartsWith('PK', $documento->contents);
+        $this->assertStringContainsString('Relatório de Dívidas (XLSX)', $documento->caption);
+        $this->assertStringContainsString('O PDF vai até 6 linhas', $documento->caption);
+
+        $pedidoEmXlsx = app(ReportFiles::class)->make($this->relatorio(ReportType::Debts), ReportFormat::Xlsx);
+
+        $this->assertStringNotContainsString('O PDF vai até', $pedidoEmXlsx->caption, 'quem pediu XLSX não precisa do aviso');
     }
 
     public function test_apagado_nao_entra_em_nenhum_tipo(): void

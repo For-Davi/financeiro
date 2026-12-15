@@ -71,6 +71,8 @@ grep -h 'reset-password' storage/logs/laravel-*.log | tail -3
 
 **Dashboard (os dois papéis, só leitura):** a tela inicial ("Painel", `/dashboard`) filtra por **competência** (ano e mês, ou um intervalo de/até), devedor, origem e categoria. Sem escolher nada, vale o **ano corrente**; "Todos" no ano junta tudo. Mostra o total lançado, o recebido e o saldo (lançado − recebido, a mesma conta do bot), barras por competência, ano, devedor, categoria e origem, e a lista dos lançamentos filtrados, 50 por página. **Com filtro de origem ou categoria, recebido e saldo ficam ocultos**, porque recebimento não tem nenhuma das duas. Passar o mouse numa coluna mostra os valores, e cada gráfico de colunas também abre em tabela.
 
+**Exportar (os dois papéis):** abaixo dos filtros, escolha o tipo de relatório (os mesmos cinco do bot) e baixe **PDF** ou **XLSX** do que está filtrado. Com filtro de origem ou categoria, só os relatórios por origem e por categoria. O **PDF vai até 1.000 linhas** (`FINANCEIRO_REPORT_MAX_ROWS`); acima disso o arquivo sai em **XLSX, que não tem limite**, com um aviso (no painel e no bot). O saldo geral, que não lista as linhas, continua em PDF.
+
 ## Subir, parar e acompanhar
 
 São **dois serviços**, e os dois são necessários:

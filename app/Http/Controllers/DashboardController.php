@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Enums\ReportType;
 use App\Domain\Queries\DashboardReader;
+use App\Domain\Services\ReportFiles;
 use App\Http\Presenters\DashboardPresenter;
 use App\Http\Presenters\LedgerLookups;
 use App\Http\Presenters\MovementRows;
@@ -26,18 +28,28 @@ class DashboardController extends Controller
         $members = LedgerLookups::members();
         $origins = LedgerLookups::origins();
         $categories = LedgerLookups::categories();
+        $data = $this->dashboard->read($movements, $receipts);
 
         return Inertia::render('dashboard', [
             'filters' => $request->dashboardFilters(),
             'range_label' => DashboardPresenter::rangeLabel(...$request->range()),
             'years' => $this->dashboard->filterYears([now()->year, $request->year()]),
             ...DashboardPresenter::present(
-                $this->dashboard->read($movements, $receipts),
+                $data,
                 $receipts !== null,
                 $members,
                 $origins,
                 $categories,
             ),
+            'report_types' => array_map(
+                static fn (ReportType $type): array => [
+                    'value' => $type->value,
+                    'label' => $type->title(),
+                    'fits_pdf' => ReportFiles::fitsInPdf($type, $data->totals->movementCount, $data->totals->receiptCount),
+                ],
+                $request->reportTypes(),
+            ),
+            'pdf_max_rows' => (int) config('financeiro.reports.max_rows'),
             'movements' => MovementRows::page($movements, LedgerController::PER_PAGE),
             'members' => $members,
             'origins' => $origins,

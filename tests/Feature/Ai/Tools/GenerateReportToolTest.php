@@ -411,7 +411,7 @@ class GenerateReportToolTest extends TestCase
         $this->assertTrue($this->chamar(['type' => 'statement', 'member' => 'Ana'], new ReportOutbox)['gerado']);
     }
 
-    public function test_recorte_grande_demais_volta_pedindo_um_filtro_menor(): void
+    public function test_pdf_grande_demais_vira_xlsx_e_o_modelo_recebe_o_aviso(): void
     {
         config(['financeiro.reports.max_rows' => 2]);
 
@@ -423,9 +423,26 @@ class GenerateReportToolTest extends TestCase
 
         $r = $this->chamar();
 
-        $this->assertSame(['erro'], array_keys($r));
-        $this->assertStringContainsString('Filtre por um devedor ou por um intervalo menor', $r['erro']);
-        $this->assertSame([], $this->outbox->requested());
+        $this->assertTrue($r['gerado']);
+        $this->assertSame('XLSX', $r['formato']);
+        $this->assertStringContainsString('O PDF vai até 2 linhas', $r['aviso']);
+        $this->assertStringContainsString('vai em XLSX', $r['orientacao']);
+
+        // Pedir o mesmo recorte em XLSX não gera um segundo arquivo.
+        $this->chamar(['format' => 'xlsx']);
+        $this->assertCount(1, $this->outbox->requested());
+    }
+
+    public function test_pdf_no_limite_continua_pdf_e_sem_aviso(): void
+    {
+        config(['financeiro.reports.max_rows' => 1]);
+
+        $this->lancar(Member::factory()->create(['name' => 'Fulano']), '1.00', '2027-01');
+
+        $r = $this->chamar();
+
+        $this->assertSame('PDF', $r['formato']);
+        $this->assertArrayNotHasKey('aviso', $r);
     }
 
     // ── é de leitura ───────────────────────────────────────────────────────────

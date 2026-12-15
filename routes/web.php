@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\MemberController;
 use App\Http\Controllers\MovementController;
@@ -16,7 +17,8 @@ Route::redirect('/', '/dashboard')->name('home');
 // 🔒 Toda rota do painel leva `auth` (logado) e `active` (conta não desativada). Rota só do administrador
 // ganha também `role:admin`. Um teste confere que nenhuma rota com `auth` fica sem `active`.
 Route::middleware(['auth', 'active'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    // Dashboard (F6-08), só leitura e para os dois papéis.
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Histórico (F6-05), só leitura e para os dois papéis (o das contas, só o administrador: veja o controller).
     Route::get('historico', [HistoryController::class, 'index'])->name('history.index');

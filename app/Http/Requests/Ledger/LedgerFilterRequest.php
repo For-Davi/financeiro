@@ -27,7 +27,8 @@ abstract class LedgerFilterRequest extends FormRequest
     /** @return array<string, list<mixed>> */
     public function rules(): array
     {
-        $period = ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'];
+        // Sem o ano 0000, que passaria aqui e quebraria ao virar competência.
+        $period = ['nullable', 'string', 'regex:/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/'];
 
         return [
             ...array_fill_keys(static::SELECTS, ['nullable', 'integer', 'min:1']),

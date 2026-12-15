@@ -7,17 +7,9 @@ import {
     MovementDeleteDialog,
     MovementFormDialog,
 } from '@/components/ledger/movement-dialogs';
+import MovementTable from '@/components/ledger/movement-table';
 import PaginationBar from '@/components/ledger/pagination-bar';
 import { Button } from '@/components/ui/button';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import { dateLabel, lookupLabel, periodLabel } from '@/lib/ledger';
 import { index } from '@/routes/movements';
 import type {
     LedgerDefaults,
@@ -53,8 +45,6 @@ export default function MovementsIndex({
     // 'new' = lançar; uma linha = editar; null = nenhum diálogo de formulário aberto.
     const [editing, setEditing] = useState<MovementRow | 'new' | null>(null);
     const [deleting, setDeleting] = useState<MovementRow | null>(null);
-
-    const columnCount = canWrite ? 9 : 8;
 
     return (
         <>
@@ -159,100 +149,35 @@ export default function MovementsIndex({
                     <strong>{total}</strong>
                 </p>
 
-                <div className="rounded-md border">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Competência</TableHead>
-                                <TableHead>Compra</TableHead>
-                                <TableHead>Devedor</TableHead>
-                                <TableHead>Origem</TableHead>
-                                <TableHead>Categoria</TableHead>
-                                <TableHead>Descrição</TableHead>
-                                <TableHead>Parcela</TableHead>
-                                <TableHead className="text-right">
-                                    Valor
-                                </TableHead>
-                                {canWrite && (
-                                    <TableHead className="text-right">
-                                        Ações
-                                    </TableHead>
-                                )}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {movements.data.length === 0 && (
-                                <TableRow>
-                                    <TableCell
-                                        colSpan={columnCount}
-                                        className="text-center text-muted-foreground"
-                                    >
-                                        Nenhum lançamento encontrado.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                            {movements.data.map((movement) => (
-                                <TableRow
-                                    key={movement.id}
-                                    data-test={`movement-row-${movement.id}`}
-                                >
-                                    <TableCell className="whitespace-nowrap">
-                                        {periodLabel(movement.period)}
-                                    </TableCell>
-                                    <TableCell className="whitespace-nowrap">
-                                        {dateLabel(movement.date_buy)}
-                                    </TableCell>
-                                    <TableCell className="font-medium">
-                                        {lookupLabel(movement.member)}
-                                    </TableCell>
-                                    <TableCell>
-                                        {lookupLabel(movement.origin)}
-                                    </TableCell>
-                                    <TableCell>
-                                        {lookupLabel(movement.category)}
-                                    </TableCell>
-                                    <TableCell className="max-w-64 truncate">
-                                        {movement.description ?? '—'}
-                                    </TableCell>
-                                    <TableCell className="whitespace-nowrap">
-                                        {movement.installment ?? '—'}
-                                    </TableCell>
-                                    <TableCell className="text-right whitespace-nowrap tabular-nums">
-                                        {movement.value_label}
-                                    </TableCell>
-                                    {canWrite && (
-                                        <TableCell>
-                                            <div className="flex justify-end gap-2">
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        setEditing(movement)
-                                                    }
-                                                    data-test={`edit-movement-${movement.id}`}
-                                                >
-                                                    <Pencil />
-                                                    Editar
-                                                </Button>
-                                                <Button
-                                                    variant="outline"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        setDeleting(movement)
-                                                    }
-                                                    data-test={`delete-movement-${movement.id}`}
-                                                >
-                                                    <Trash2 />
-                                                    Apagar
-                                                </Button>
-                                            </div>
-                                        </TableCell>
-                                    )}
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+                <MovementTable
+                    movements={movements.data}
+                    actions={
+                        canWrite
+                            ? (movement) => (
+                                  <>
+                                      <Button
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => setEditing(movement)}
+                                          data-test={`edit-movement-${movement.id}`}
+                                      >
+                                          <Pencil />
+                                          Editar
+                                      </Button>
+                                      <Button
+                                          variant="outline"
+                                          size="sm"
+                                          onClick={() => setDeleting(movement)}
+                                          data-test={`delete-movement-${movement.id}`}
+                                      >
+                                          <Trash2 />
+                                          Apagar
+                                      </Button>
+                                  </>
+                              )
+                            : undefined
+                    }
+                />
 
                 <PaginationBar page={movements} noun="lançamentos" />
             </div>

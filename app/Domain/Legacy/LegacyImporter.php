@@ -117,15 +117,15 @@ class LegacyImporter
     }
 
     /**
-     * 🔒 `--fresh` só vale enquanto o bot ainda não gravou nada: se já existe auditoria, há
-     * dados novos que não vêm do legado e apagá-los seria perda de informação.
+     * 🔒 `--fresh` só vale enquanto nem o bot nem o painel gravaram nada: se já existe auditoria,
+     * há dados novos que não vêm do legado e apagá-los seria perda de informação.
      */
     private function wipeTarget(): void
     {
         // Contas do painel não contam: não são dados que o legado teria, e o `--fresh` não as apaga.
         if ($this->target->table('audit_logs')->where('subject_type', '!=', AuditSubject::User->value)->exists()) {
             throw new LegacyImportException(
-                '--fresh recusado: audit_logs já tem registros, ou seja, o bot gravou dados novos que não existem '
+                '--fresh recusado: audit_logs já tem registros, ou seja, há dados gravados pelo bot ou pelo painel que não existem '
                 .'no legado. Apagar as tabelas de domínio destruiria esse trabalho.'
             );
         }

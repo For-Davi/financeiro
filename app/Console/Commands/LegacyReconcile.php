@@ -42,7 +42,7 @@ class LegacyReconcile extends Command
 
         if (DB::table('audit_logs')->where('subject_type', '!=', AuditSubject::User->value)->exists()) {
             $this->components->warn(
-                'audit_logs já tem registros: o bot gravou dados novos, então diferenças em relação ao legado são esperadas.'
+                'audit_logs já tem registros: o bot ou o painel gravaram dados novos, então diferenças em relação ao legado são esperadas.'
             );
         }
 

@@ -8,7 +8,8 @@ use App\Domain\Support\NameNormalizer;
 
 /**
  * Uma entidade a criar (PROJETO.md, seção 7, regra 5: "nome inexistente → oferece criar na mesma
- * confirmação"): devedor, origem ou categoria. Use a fábrica do tipo:
+ * confirmação"): devedor, origem ou categoria. É também o estado desejado que a {@see UpdateEntity}
+ * grava numa entidade que já existe (F6-06). Use a fábrica do tipo:
  *
  *     NewEntity::member('Beatriz', ['Bia'])
  *     NewEntity::origin('Nubank', OriginKind::Card, payday: 10, memberId: 3)

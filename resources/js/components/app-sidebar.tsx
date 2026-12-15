@@ -1,5 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
-import { History, LayoutGrid, Users } from 'lucide-react';
+import {
+    CreditCard,
+    History,
+    LayoutGrid,
+    Tags,
+    UserRound,
+    Users,
+} from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
@@ -13,7 +20,10 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as categoriesIndex } from '@/routes/categories';
 import { index as historyIndex } from '@/routes/history';
+import { index as membersIndex } from '@/routes/members';
+import { index as originsIndex } from '@/routes/origins';
 import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
 
@@ -23,6 +33,21 @@ const mainNavItems: NavItem[] = [
         title: 'Painel',
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: 'Devedores',
+        href: membersIndex(),
+        icon: UserRound,
+    },
+    {
+        title: 'Origens',
+        href: originsIndex(),
+        icon: CreditCard,
+    },
+    {
+        title: 'Categorias',
+        href: categoriesIndex(),
+        icon: Tags,
     },
     {
         title: 'Histórico',

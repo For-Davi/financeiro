@@ -1,8 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     CreditCard,
+    HandCoins,
     History,
     LayoutGrid,
+    ShoppingCart,
     Tags,
     UserRound,
     Users,
@@ -23,7 +25,9 @@ import { dashboard } from '@/routes';
 import { index as categoriesIndex } from '@/routes/categories';
 import { index as historyIndex } from '@/routes/history';
 import { index as membersIndex } from '@/routes/members';
+import { index as movementsIndex } from '@/routes/movements';
 import { index as originsIndex } from '@/routes/origins';
+import { index as receiptsIndex } from '@/routes/receipts';
 import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
 
@@ -33,6 +37,16 @@ const mainNavItems: NavItem[] = [
         title: 'Painel',
         href: dashboard(),
         icon: LayoutGrid,
+    },
+    {
+        title: 'Lançamentos',
+        href: movementsIndex(),
+        icon: ShoppingCart,
+    },
+    {
+        title: 'Recebimentos',
+        href: receiptsIndex(),
+        icon: HandCoins,
     },
     {
         title: 'Devedores',

@@ -169,7 +169,12 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // 🔒 Fora do desenvolvimento os cookies (sessão, CSRF e "lembrar de mim") só viajam por HTTPS, mesmo que o .env não
+    // diga nada (F6-10). No desenvolvimento fica automático: segue o pedido, e http://localhost continua entrando.
+    'secure' => env(
+        'SESSION_SECURE_COOKIE',
+        in_array(env('APP_ENV', 'production'), ['local', 'testing'], true) ? null : true,
+    ),
 
     /*
     |--------------------------------------------------------------------------

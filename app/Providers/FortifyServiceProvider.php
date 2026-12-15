@@ -100,6 +100,9 @@ class FortifyServiceProvider extends ServiceProvider
             'token' => $request->route('token'),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]));
+
+        // O Fortify registra a tela "confirme sua senha" mesmo sem nada que a use; sem tela ela daria erro 500 (F6-10).
+        Fortify::confirmPasswordView(fn () => redirect()->route('dashboard'));
     }
 
     /**

@@ -10,6 +10,9 @@ void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
     layout: (name) => {
         switch (true) {
+            // A página de erro aparece também para quem não está logado: sem menu em volta.
+            case name === 'error':
+                return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
             default:

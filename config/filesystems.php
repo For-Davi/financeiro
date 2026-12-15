@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // 🔒 O painel não entrega arquivo do disco: sem isto o Laravel registra as rotas `storage/{path}` (F6-10).
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

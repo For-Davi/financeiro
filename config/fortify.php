@@ -34,7 +34,9 @@ return [
 
     // `throttle:password-reset` vale para todas as rotas do Fortify, mas só limita o pedido do link e a gravação da
     // senha nova (o limitador olha o nome da rota; ver o FortifyServiceProvider).
-    'middleware' => ['web', 'throttle:password-reset'],
+    // 🔒 `active` vale também nas rotas do Fortify (F6-10): conta desativada não usa nem as que o pacote registra
+    // sozinho (confirmação de senha). Para o visitante não faz nada.
+    'middleware' => ['web', 'throttle:password-reset', 'active'],
 
     // O limitador `login` é definido no FortifyServiceProvider.
     'limiters' => [

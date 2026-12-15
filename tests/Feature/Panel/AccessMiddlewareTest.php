@@ -100,8 +100,10 @@ class AccessMiddlewareTest extends TestCase
      */
     public function test_toda_rota_com_auth_tem_active(): void
     {
+        // `auth` do projeto e `auth:web`, que é como o Fortify escreve nas rotas dele.
         $comAuth = collect(Route::getRoutes()->getRoutes())
-            ->filter(fn ($rota) => in_array('auth', $rota->gatherMiddleware(), true));
+            ->filter(fn ($rota) => collect($rota->gatherMiddleware())
+                ->contains(fn ($middleware) => $middleware === 'auth' || str_starts_with((string) $middleware, 'auth:')));
 
         $this->assertNotEmpty($comAuth, 'Devia haver ao menos uma rota do painel com `auth`.');
 

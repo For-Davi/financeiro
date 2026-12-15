@@ -39,7 +39,10 @@ return [
     |
     */
 
-    'debug' => (bool) env('APP_DEBUG', false),
+    // 🔒 Fora do desenvolvimento fica DESLIGADO mesmo que o .env diga o contrário (F6-10): a tela de erro com a pilha
+    // mostra caminhos, consultas e variáveis, e o .env do PC (com APP_DEBUG=true) pode ser copiado para o servidor.
+    'debug' => (bool) env('APP_DEBUG', false)
+        && in_array(env('APP_ENV', 'production'), ['local', 'testing'], true),
 
     /*
     |--------------------------------------------------------------------------

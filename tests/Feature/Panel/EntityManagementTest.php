@@ -88,7 +88,7 @@ class EntityManagementTest extends TestCase
 
     // ------------------------------------------------------------------ criar
 
-    #[DataProvider('cadastros')]
+    #[DataProvider('cadastros', validateArgumentCount: false)]
     public function test_cria_o_cadastro_e_avisa_na_tela(EntityKind $kind, string $uri, string $criado): void
     {
         $this->gravar('post', $uri, $this->corpo($kind, '  Nubank  '))
@@ -191,7 +191,7 @@ class EntityManagementTest extends TestCase
     }
 
     /** 🔒 Campo a mais no corpo da requisição não vira dado: o cadastro nasce ativo e com id próprio. */
-    #[DataProvider('cadastros')]
+    #[DataProvider('telas')]
     public function test_campos_a_mais_no_corpo_sao_ignorados(EntityKind $kind, string $uri): void
     {
         $extras = ['id' => 999_999, 'archived_at' => now()->toDateTimeString(), 'created_at' => '2000-01-01 00:00:00'];
@@ -213,7 +213,7 @@ class EntityManagementTest extends TestCase
 
     // ------------------------------------------------------------------ editar
 
-    #[DataProvider('cadastros')]
+    #[DataProvider('telas')]
     public function test_edita_o_cadastro_e_avisa_na_tela(EntityKind $kind, string $uri): void
     {
         $alvo = $this->gravado($kind, 'Nubank');
@@ -257,7 +257,7 @@ class EntityManagementTest extends TestCase
         $this->assertNull($origem->member_id);
     }
 
-    #[DataProvider('cadastros')]
+    #[DataProvider('telas')]
     public function test_salvar_sem_mudar_nada_avisa_mas_nao_grava_nem_registra(EntityKind $kind, string $uri): void
     {
         $alvo = $this->gravado($kind);
@@ -315,7 +315,7 @@ class EntityManagementTest extends TestCase
 
     // ------------------------------------------------------------- 404
 
-    #[DataProvider('cadastros')]
+    #[DataProvider('telas')]
     public function test_cadastro_que_nao_existe_da_404(EntityKind $kind, string $uri): void
     {
         $this->actingAs($this->admin)->put("{$uri}/999999", $this->corpo($kind))->assertNotFound();

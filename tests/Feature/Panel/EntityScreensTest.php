@@ -194,7 +194,7 @@ class EntityScreensTest extends TestCase
 
     // ------------------------------------------------------------------- lista
 
-    #[DataProvider('telas')]
+    #[DataProvider('telas', validateArgumentCount: false)]
     public function test_os_dois_papeis_abrem_a_tela(EntityKind $kind, string $uri, string $prop, string $componente): void
     {
         foreach ([$this->admin, User::factory()->viewer()->create()] as $quem) {
@@ -205,7 +205,7 @@ class EntityScreensTest extends TestCase
         }
     }
 
-    #[DataProvider('telas')]
+    #[DataProvider('telas', validateArgumentCount: false)]
     public function test_o_visualizador_recebe_a_mesma_lista_do_administrador(EntityKind $kind, string $uri, string $prop): void
     {
         $this->criarEntidade($kind, ['name' => 'Alfa']);
@@ -218,7 +218,7 @@ class EntityScreensTest extends TestCase
         $this->assertSame($doAdmin, $doViewer);
     }
 
-    #[DataProvider('telas')]
+    #[DataProvider('telas', validateArgumentCount: false)]
     public function test_a_lista_traz_ativos_primeiro_e_cada_grupo_em_ordem_de_nome(EntityKind $kind, string $uri, string $prop): void
     {
         $zeca = $this->criarEntidade($kind, ['name' => 'Zeca']);
@@ -237,7 +237,7 @@ class EntityScreensTest extends TestCase
     }
 
     /** O MySQL costuma já devolver nomes iguais na ordem do `id` sem ninguém pedir: por isso se confere o SQL. */
-    #[DataProvider('telas')]
+    #[DataProvider('telas', validateArgumentCount: false)]
     public function test_nomes_iguais_sao_desempatados_por_id(EntityKind $kind, string $uri, string $prop): void
     {
         $primeiro = $this->criarEntidade($kind, ['name' => 'Beto']);
@@ -272,7 +272,7 @@ class EntityScreensTest extends TestCase
         $this->assertNull($lista[0]['archived_at']);
     }
 
-    #[DataProvider('telas')]
+    #[DataProvider('telas', validateArgumentCount: false)]
     public function test_a_lista_marca_a_data_do_arquivamento(EntityKind $kind, string $uri, string $prop): void
     {
         $this->freezeTime();

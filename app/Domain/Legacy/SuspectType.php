@@ -28,7 +28,7 @@ enum SuspectType: string
             self::DateInvalid => 'Data ilegível; importada como NULL',
             self::InstallmentEmpty => 'Parcela em branco; importada como NULL',
             self::InstallmentInvalid => 'Parcela fora do formato i/N; importada como está',
-            self::InstallmentWithoutGroup => 'Parcela i/N sem group_id (não dá para reagrupar); importada avulsa',
+            self::InstallmentWithoutGroup => 'Parcela i/N sem group_id; importada avulsa',
             self::GroupIdInvalid => 'group_id que não é UUID; importado como NULL',
             self::ValueNotPositive => 'Valor zero ou negativo; importado como está',
             self::OrphanReference => 'Referência a registro inexistente; importada como NULL',
@@ -47,8 +47,8 @@ enum SuspectType: string
             self::InstallmentEmpty => 'A parcela estava em branco e virou NULL. Nada a fazer se a compra não era parcelada.',
             self::InstallmentInvalid => 'A parcela não está no formato i/N (ou i é maior que N). Foi importada como está; corrija se necessário.',
             self::InstallmentWithoutGroup => 'Parcelas soltas: o legado não guardou a que compra pertencem e o importador não adivinha. '
-                .'O saldo por membro e período não muda; só a consulta "quais parcelas faltam" não as enxerga como um conjunto. '
-                .'Se forem da mesma compra, agrupar exigirá edição (Fase 2); por enquanto ficam avulsas.',
+                .'Depois de importar, rode `php artisan legacy:regroup --dry-run` e, se os números fizerem sentido, sem a opção: '
+                .'ele junta só os casos sem ambiguidade. O saldo por membro e período não muda.',
             self::GroupIdInvalid => 'O group_id original não era um UUID e foi descartado (NULL).',
             self::ValueNotPositive => 'Valor zero ou negativo. Confira se é estorno/ajuste ou erro de digitação.',
             self::OrphanReference => 'A referência apontava para um registro que não existe no legado e ficou NULL.',

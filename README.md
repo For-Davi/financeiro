@@ -38,7 +38,7 @@ Preencha o `.env` (cada variável está comentada no `.env.example`): `DB_*`, `T
 php artisan migrate
 ```
 
-Para trazer os dados do sistema antigo (`dalle-cost`), veja a seção 10 do `PROJETO.md` (`legacy:import` e `legacy:reconcile`).
+Para trazer os dados do sistema antigo (`dalle-cost`), veja a seção 10 do `PROJETO.md` (`legacy:import`, `legacy:reconcile` e, para as parcelas sem grupo, `legacy:regroup`).
 
 ## Painel web (em construção, Fase 6)
 

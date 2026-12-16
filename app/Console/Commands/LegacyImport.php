@@ -67,6 +67,7 @@ class LegacyImport extends Command
         if (! $result->dryRun) {
             $this->components->info('Importação concluída.');
             $this->line('Próximos passos: acertar o AUTO_INCREMENT (F1-09) e conferir com legacy:reconcile (F1-08).');
+            $this->line('Parcelas sem group_id: veja legacy:regroup --dry-run.');
         }
 
         return self::SUCCESS;

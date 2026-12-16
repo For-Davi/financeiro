@@ -358,7 +358,7 @@ O projeto antigo **não tem arquivo `.sql`**; o dump será gerado do MySQL `dall
    - `period`: aceita `YYYY-MM` e o antigo `MM/YYYY`.
    - `date_buy` / `date_receipt`: aceita `date` e o antigo `d/m/Y`.
    - `payday`: converte para 1–31; valores inválidos vão para o relatório.
-   - `group_id` nulo (parcelas anteriores a 2026-09-22): **não adivinha agrupamento**; lista em relatório de suspeitas.
+   - `group_id` nulo (parcelas anteriores a 2026-09-22): o importador **não adivinha agrupamento**; lista em relatório de suspeitas. Quem junta é o passo separado `php artisan legacy:regroup [--dry-run]` (decisão de 2026-12-15), depois da importação: só parcelas `i/N` com o mesmo devedor, origem, categoria, descrição, data da compra, valor e N, em meses seguidos e sem número repetido (compras idênticas só se separam pelo `created_at`, e cada uma tem de vir completa). Grava apenas `group_id`, sem auditoria; o que não combinar fica avulso.
 5. `php artisan legacy:reconcile`: compara contagem e `SUM(value)` **por (membro, período)** — e por tabela — entre legado e novo. Tem que fechar **ao centavo**.
 6. Ajustar `AUTO_INCREMENT` após a cópia.
 7. **Não importar:** `users`, `sessions`, `cache`, `jobs`, `personal_access_tokens`.
@@ -1054,6 +1054,7 @@ Ubuntu 24.04 LTS com 2 GB de RAM. Por causa do painel, **exige domínio e HTTPS*
 - [ ] **F7-03 Instalar** PHP 8.3, MySQL 8, Composer, Node (para montar as telas), Nginx com PHP-FPM e certificado HTTPS.
 - [ ] **F7-04 Publicar o projeto:** `.env` copiado pelo Carlos e serviços do systemd. **O que o painel exige:** (1) `MAIL_MAILER=smtp` (Gmail com senha de app, só no `.env`) e um teste real de "esqueci a senha": com `log` o link só cai no arquivo de log; (2) **`APP_ENV=production`** e `APP_URL` com `https://`: é o `APP_ENV` que desliga o debug e liga o cookie só-HTTPS (F6-10); (3) **não configurar `trustProxies`** enquanto o Nginx falar com o PHP por FPM (`fastcgi_pass`): o PHP já recebe o IP de quem acessa, e confiar em qualquer origem deixaria falsificar o `X-Forwarded-For` e furar o limite de tentativas. Só se entrar um proxy HTTP de verdade na frente (CDN, `proxy_pass`), e apontando o IP dele.
 - [ ] **F7-05 Virada:** desabilitar os serviços no PC (só um bot por token), levar o banco, ligar e testar.
+  - ⚠️ **Antes, os dados de produção (2026-12-15):** o que foi importado em 10/12 veio do `dalle_cost` **do PC**, não do de produção. Carlos vai processar o banco de **produção**: dump só das 5 tabelas, restaurado **só** em `dalle_cost_legacy`, ensaio da importação num banco vazio (**feito em 2026-12-15**, ver o log) e, na virada (com o `dalle-cost` já parado), a importação de verdade: `legacy:import` → `legacy:reconcile` → `legacy:regroup --dry-run` → `legacy:regroup` → `legacy:reconcile`. No `financeiro` atual o `--fresh` recusa (já há auditoria do bot): substituir exige backup e a decisão de Carlos sobre o que foi lançado desde 10/12.
 - [ ] **F7-06 Backup fora da VPS** (o PC baixa as cópias) e aviso no Telegram se o backup falhar.
 
 **Pronto quando:** o bot e o painel respondem pela VPS com o PC desligado, e há uma cópia recente do backup fora dela.
@@ -1096,7 +1097,7 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | Ponto | Padrão adotado | Quando decidir |
 |---|---|---|
 | Valores reais de `origins.payday` | converter para 1–31; inválidos vão ao relatório | F1-05 |
-| Parcelas antigas sem `group_id` | deixar avulsas e listar no relatório | F1-07 |
+| Parcelas antigas sem `group_id` | avulsas na importação e listadas no relatório; depois, `legacy:regroup` junta só os casos sem ambiguidade (2026-12-15) | F1-07 |
 | ~~Haverá outras pessoas no bot?~~ | **decidido:** só o usuário (admin), sem viewers por enquanto; liberar leitura depois = incluir o ID em `TELEGRAM_ALLOWED_IDS` | F0-06 ✔ |
 | ~~Versão do Laravel~~ | **decidido: Laravel 13** (PHP 8.3.33 atende) | F0-01 ✔ |
 | ~~`CLAUDE.md`/`AGENTS.md` do skeleton pedem instalar Laravel Boost~~ | **decidido:** não instalar; os dois arquivos agora apontam para o `PROJETO.md` | 2026-12-10 ✔ |
@@ -1355,4 +1356,6 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-15 | F6-10 (decisões) | (a) Debug desligado **no código** fora de `local`/`testing`, para um `.env` copiado do PC não expor a pilha. (b) Cookie só-HTTPS por padrão fora do desenvolvimento. (c) Página de erro sem menu e sem dados do usuário, só com o número. (d) Sem `trustProxies` na VPS com PHP-FPM (a nota anterior estava errada). |
 | 2026-12-15 | F6-10 (parte de código) | Suíte **3.513 testes (23.648 asserções)**, `pint --test`, `tsc` e `npm run build` sem erro. Nenhuma mudança no banco real. **A tarefa segue `[ ]`** até a conferência de Carlos no navegador. Falha de processo nesta tarefa: o Claude rodou um `echo` vazio sem mostrar e esperar a confirmação (não alterou nada). |
 | 2026-12-15 | F6-10 (concluída) | **F6-10 marcada `[x]` a pedido de Carlos; Fase 6 concluída.** Sem pendência de código. Próxima: **F7-01** (contratar VPS e domínio, com Carlos). |
+| 2026-12-15 | Ensaio com o dump de produção | Dump das 5 tabelas de produção restaurado em `dalle_cost_legacy` e importado no `financeiro_test` (limpo no fim; o `financeiro` não foi tocado). 15 devedores, 31 categorias, 37 origens, 1.998 lançamentos e 45 recebimentos, **todos importados**; `legacy:reconcile` **fecha ao centavo** (261 grupos, 0 diferença). 713 suspeitos: **712 parcelas `i/N` sem `group_id`** (entram avulsas) e 1 competência anterior à compra. |
+| 2026-12-15 | Reagrupamento das parcelas (`legacy:regroup`) | Carlos aprovou reagrupar. Comando novo, separado do importador (seção 10), com `--dry-run` e saída só com contagens e IDs. Ensaio com o dump de produção no `financeiro_test` (limpo no fim): das **712** parcelas sem grupo, **708 viraram 163 compras** (161 completas, 2 com parcela faltando), 4 ficaram avulsas por não combinarem com nenhuma e 0 por ambiguidade; `legacy:reconcile` depois do reagrupamento **fecha ao centavo**. Suíte: **3533 testes** passando; `pint --test` limpo. No `financeiro` nada foi alterado: o comando roda junto com a importação de verdade. |
 | | | |

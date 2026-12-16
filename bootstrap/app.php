@@ -30,6 +30,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => EnsureUserIsActive::class,
             'role' => EnsureUserHasRole::class,
         ]);
+
+        // 🔒 O link de "esqueci a senha" é montado com o Host do pedido: um Host forjado levaria o token para outro
+        // site. Só se atende pelo endereço do APP_URL e pelo localhost (teste por túnel SSH; um link para localhost
+        // não entrega nada a ninguém de fora). O Laravel não aplica isto em `local` nem nos testes.
+        $middleware->trustHosts(at: fn (): array => array_map(
+            fn (string $host): string => '^'.preg_quote($host).'$',
+            array_values(array_filter([parse_url((string) config('app.url'), PHP_URL_HOST), 'localhost', '127.0.0.1'])),
+        ), subdomains: false);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // 🔒 Estourou o limite de tentativas (login, pedido do link de redefinição, gravação da senha nova): em vez da

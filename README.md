@@ -51,7 +51,7 @@ O painel é Laravel + Inertia + React, no mesmo projeto e no mesmo banco do bot.
 
 Quem digita a senha errada 5 vezes no mesmo minuto (mesmo e-mail e mesmo IP) fica barrado até o minuto acabar. Conta desativada não entra, e perde a sessão na próxima tela.
 
-**No servidor:** ponha `APP_ENV=production` no `.env`. Fora de `local` e `testing` o `APP_DEBUG` é ignorado (fica desligado) e os cookies do painel só viajam por HTTPS; por isso o painel publicado **exige HTTPS**. Erros 403, 404, 500 e 503 mostram uma página em português, sem detalhes internos, e um formulário aberto há tempo demais volta com o aviso de que a página expirou.
+**No servidor:** ponha `APP_ENV=production` no `.env` e o endereço real em `APP_URL` (pedidos que cheguem por outro endereço são recusados; `localhost` continua valendo, para o teste por túnel SSH). Fora de `local` e `testing` o `APP_DEBUG` é ignorado (fica desligado) e os cookies do painel só viajam por HTTPS; por isso o painel publicado **exige HTTPS**. Erros 403, 404, 500 e 503 mostram uma página em português, sem detalhes internos, e um formulário aberto há tempo demais volta com o aviso de que a página expirou.
 
 **Esqueci a senha:** a tela "Esqueci a senha" manda um link por e-mail (vale 60 minutos e só serve uma vez; o pedido seguinte só sai depois de 60 segundos). A resposta é **sempre a mesma**, tenha o e-mail conta ou não, para ninguém descobrir quem usa o painel. Conta desativada não recebe link. Ao redefinir, a pessoa é desconectada de todos os aparelhos. Cada IP pode fazer 5 pedidos e 5 redefinições por minuto.
 

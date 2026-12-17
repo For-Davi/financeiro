@@ -1,7 +1,10 @@
 import { Head, usePage } from '@inertiajs/react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import FilterBar, { FilterInput } from '@/components/ledger/filter-bar';
+import FilterBar, {
+    FilterInput,
+    FilterMonth,
+} from '@/components/ledger/filter-bar';
 import LookupSelect from '@/components/ledger/lookup-select';
 import PaginationBar from '@/components/ledger/pagination-bar';
 import {
@@ -103,24 +106,18 @@ export default function ReceiptsIndex({
                                 maxLength={100}
                                 error={errors.busca}
                             />
-                            <FilterInput
+                            <FilterMonth
                                 id="filter-from"
                                 name="de"
                                 label="Competência de"
                                 defaultValue={filters.de}
-                                placeholder="AAAA-MM"
-                                maxLength={7}
-                                pattern="\d{4}-(0[1-9]|1[0-2])"
                                 error={errors.de}
                             />
-                            <FilterInput
+                            <FilterMonth
                                 id="filter-to"
                                 name="ate"
                                 label="Competência até"
                                 defaultValue={filters.ate}
-                                placeholder="AAAA-MM"
-                                maxLength={7}
-                                pattern="\d{4}-(0[1-9]|1[0-2])"
                                 error={errors.ate}
                             />
                         </>

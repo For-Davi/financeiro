@@ -269,7 +269,7 @@ class MovementManagementTest extends TestCase
 
         $erros = $this->errosDaSessao();
 
-        $this->assertSame(['A competência precisa ser um mês no formato AAAA-MM, como 2027-01.'], $erros['period']);
+        $this->assertSame(['A competência precisa ser um mês no formato mm/aaaa, como 01/2027.'], $erros['period']);
         $this->assertStringContainsString('data da compra', $erros['date_buy'][0]);
         $this->assertStringContainsString('devedor', $erros['member_id'][0]);
     }

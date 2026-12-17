@@ -16,7 +16,8 @@ use InvalidArgumentException;
  *
  *  - competência = `period` (`YYYY-MM`), a que vale para saldo; data = `date_buy`, a da compra;
  *  - `text` procura na descrição (sem distinguir acento nem caixa);
- *  - `groupId` = as parcelas de uma mesma compra.
+ *  - `groupId` = as parcelas de uma mesma compra;
+ *  - `kind` = só parceladas ou só à vista ({@see InstallmentKind}); `null` = as duas.
  *
  * Linhas apagadas (soft delete) nunca entram: o `apply()` parte do escopo padrão do model.
  */
@@ -35,6 +36,7 @@ final readonly class MovementFilter
         public ?Money $maxValue = null,
         public ?string $text = null,
         public ?string $groupId = null,
+        public ?InstallmentKind $kind = null,
     ) {
         FilterClauses::assertOrdered($periodFrom, $periodTo, $dateBuyFrom, $dateBuyTo, $minValue, $maxValue);
     }
@@ -55,6 +57,7 @@ final readonly class MovementFilter
         FilterClauses::dateRange($query, 'date_buy', $this->dateBuyFrom, $this->dateBuyTo);
         FilterClauses::valueRange($query, $this->minValue, $this->maxValue);
         FilterClauses::contains($query, 'description', $this->text);
+        $this->kind?->apply($query);
 
         return $query;
     }

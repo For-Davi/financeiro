@@ -1,9 +1,17 @@
 import { Form, Link } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import InputError from '@/components/input-error';
+import { DateInput, MonthInput } from '@/components/ledger/br-date-input';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import type { RouteFormDefinition } from '@/wayfinder';
 
 type Props = {
@@ -49,7 +57,7 @@ export default function FilterBar({ form, clearHref, filters, children }: Props)
     );
 }
 
-/** Um campo de texto da barra (competência, busca). */
+/** Um campo de texto da barra (busca, valor). */
 export function FilterInput({
     id,
     name,
@@ -58,6 +66,7 @@ export function FilterInput({
     placeholder,
     maxLength,
     pattern,
+    inputMode,
     error,
 }: {
     id: string;
@@ -67,6 +76,7 @@ export function FilterInput({
     placeholder?: string;
     maxLength?: number;
     pattern?: string;
+    inputMode?: 'decimal' | 'numeric' | 'text';
     error?: string;
 }) {
     return (
@@ -79,8 +89,76 @@ export function FilterInput({
                 placeholder={placeholder}
                 maxLength={maxLength}
                 pattern={pattern}
+                inputMode={inputMode}
                 autoComplete="off"
             />
+            <InputError message={error} />
+        </div>
+    );
+}
+
+type BrFieldProps = {
+    id: string;
+    name: string;
+    label: string;
+    /** O que está filtrado, em ISO. */
+    defaultValue: string | null;
+    error?: string;
+};
+
+/** Um campo de competência da barra: digita-se `mm/aaaa`, a URL leva `AAAA-MM`. */
+export function FilterMonth({ id, name, label, defaultValue, error }: BrFieldProps) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <MonthInput id={id} name={name} defaultValue={defaultValue} />
+            <InputError message={error} />
+        </div>
+    );
+}
+
+/** Um campo de data da barra: digita-se `dd/mm/aaaa` (ou escolhe no calendário), a URL leva `AAAA-MM-DD`. */
+export function FilterDate({ id, name, label, defaultValue, error }: BrFieldProps) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <DateInput id={id} name={name} defaultValue={defaultValue} />
+            <InputError message={error} />
+        </div>
+    );
+}
+
+/** Uma lista de opções fixas da barra ("Ordenar por", "Tipo de compra"). */
+export function FilterChoice({
+    id,
+    name,
+    label,
+    options,
+    defaultValue,
+    error,
+}: {
+    id: string;
+    name: string;
+    label: string;
+    options: { value: string; label: string }[];
+    defaultValue: string;
+    error?: string;
+}) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <Select name={name} defaultValue={defaultValue}>
+                <SelectTrigger id={id} className="w-full">
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    {options.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
             <InputError message={error} />
         </div>
     );

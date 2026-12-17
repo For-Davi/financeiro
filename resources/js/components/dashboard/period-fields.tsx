@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import InputError from '@/components/input-error';
-import { Input } from '@/components/ui/input';
+import { MonthInput } from '@/components/ledger/br-date-input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -9,6 +9,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { isoToMonth } from '@/lib/br-date';
 import type { DashboardFilters } from '@/types/dashboard';
 
 const MONTHS = [
@@ -41,8 +42,9 @@ export default function PeriodFields({
 }) {
     const [year, setYear] = useState(String(filters.ano));
     const [month, setMonth] = useState(String(filters.mes ?? 'all'));
-    const [from, setFrom] = useState(filters.de ?? '');
-    const [to, setTo] = useState(filters.ate ?? '');
+    // O texto como se digita (`mm/aaaa`); o campo manda `AAAA-MM` ao servidor.
+    const [from, setFrom] = useState(isoToMonth(filters.de));
+    const [to, setTo] = useState(isoToMonth(filters.ate));
 
     function clearRange() {
         setFrom('');
@@ -113,30 +115,22 @@ export default function PeriodFields({
 
             <div className="grid gap-2">
                 <Label htmlFor="filter-from">Ou competência de</Label>
-                <Input
+                <MonthInput
                     id="filter-from"
                     name="de"
                     value={from}
-                    onChange={(event) => typeRange(event.target.value, setFrom)}
-                    placeholder="AAAA-MM"
-                    maxLength={7}
-                    pattern="\d{4}-(0[1-9]|1[0-2])"
-                    autoComplete="off"
+                    onValueChange={(text) => typeRange(text, setFrom)}
                 />
                 <InputError message={errors.de} />
             </div>
 
             <div className="grid gap-2">
                 <Label htmlFor="filter-to">até</Label>
-                <Input
+                <MonthInput
                     id="filter-to"
                     name="ate"
                     value={to}
-                    onChange={(event) => typeRange(event.target.value, setTo)}
-                    placeholder="AAAA-MM"
-                    maxLength={7}
-                    pattern="\d{4}-(0[1-9]|1[0-2])"
-                    autoComplete="off"
+                    onValueChange={(text) => typeRange(text, setTo)}
                 />
                 <InputError message={errors.ate} />
             </div>

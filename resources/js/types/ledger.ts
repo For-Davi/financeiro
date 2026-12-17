@@ -54,10 +54,34 @@ export type ReceiptFilters = {
     busca: string | null;
 };
 
+/** As seis ordens da lista de lançamentos (o `ordem` da URL). */
+export type MovementOrder =
+    | 'period_desc'
+    | 'period_asc'
+    | 'date_buy_desc'
+    | 'date_buy_asc'
+    | 'value_desc'
+    | 'value_asc';
+
+/** Tipo de compra: só parceladas ou só à vista; `null` são as duas. */
+export type InstallmentKind = 'parceladas' | 'avista';
+
 export type MovementFilters = ReceiptFilters & {
     origem: number | null;
     categoria: number | null;
+    /** `AAAA-MM-DD`. */
+    compra_de: string | null;
+    compra_ate: string | null;
+    /** Como foi digitado ("1.250,50"). */
+    valor_de: string | null;
+    valor_ate: string | null;
+    parcelas: InstallmentKind | null;
+    /** Sempre vem preenchida, com a padrão quando a URL não traz. */
+    ordem: MovementOrder;
 };
+
+/** Um atalho de data da compra ("Este mês"), em `AAAA-MM-DD`, calculado pelo servidor. */
+export type DateShortcut = { label: string; from: string; to: string };
 
 /** Até onde uma edição ou exclusão chega (o servidor aceita só estes três). */
 export type Reach = 'so_esta' | 'daqui' | 'grupo';

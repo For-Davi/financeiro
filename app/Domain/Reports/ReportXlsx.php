@@ -5,7 +5,9 @@ namespace App\Domain\Reports;
 use App\Domain\Enums\ReportLineKind;
 use App\Domain\Enums\ReportType;
 use App\Domain\Support\Money;
+use App\Domain\Support\Period;
 use Carbon\CarbonInterface;
+use DateTimeImmutable;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\DateTimeCell;
 use OpenSpout\Common\Entity\Cell\EmptyCell;
@@ -28,8 +30,12 @@ use Throwable;
  *
  * Feita para abrir direto no Excel e no LibreOffice: **valor é número de verdade** (formato `R$ 1.250,50`, e negativo em
  * vermelho), **data é data** (`dd/mm/aaaa`), cabeçalho em negrito, fixo no topo e com filtro, e colunas já largas. A
- * competência sai como texto `AAAA-MM` (a `01/2027` viraria data e perderia a ordem). `Tipo` diz se a linha é
- * "Lançamento" ou "Recebimento"; o valor é sempre positivo.
+ * competência também é data de verdade (o dia 1º do mês, mostrada como `mm/aaaa`): como texto `01/2027` ela ordenaria
+ * por mês e não por ano. `Tipo` diz se a linha é "Lançamento" ou "Recebimento"; o valor é sempre positivo.
+ *
+ * **Datas:** a da compra tem coluna própria ("Data da compra"). Em *Dívidas*, que mistura lançamentos e recebimentos,
+ * o recebimento tem a sua ("Recebido em"), e cada linha preenche só a que é dela; o *Extrato*, que é uma linha do tempo,
+ * segue com uma coluna só ("Data"), e "Tipo" diz o que ela é.
  *
  * 🔒 **Injeção de fórmula:** o OpenSpout transforma em **fórmula** qualquer texto que começa com `=` quando a célula é
  * criada por `Cell::fromValue()` ou `Row::fromValues()`. Descrição, origem e nomes vêm de quem digita, então **todo texto
@@ -44,6 +50,8 @@ final class ReportXlsx
     public const MONEY_FORMAT = '"R$" #,##0.00;[Red]-"R$" #,##0.00';
 
     public const DATE_FORMAT = 'dd/mm/yyyy';
+
+    public const PERIOD_FORMAT = 'mm/yyyy';
 
     public const MOVEMENT = 'Lançamento';
 
@@ -60,9 +68,9 @@ final class ReportXlsx
     public static function header(ReportType $type): array
     {
         return match ($type) {
-            ReportType::Debts => ['Devedor', 'Competência', 'Tipo', 'Data', 'Descrição', 'Origem', 'Categoria', 'Vencimento', 'Parcela', 'Valor'],
-            ReportType::Origin => ['Origem', 'Vencimento', 'Competência', 'Devedor', 'Data', 'Descrição', 'Categoria', 'Parcela', 'Valor'],
-            ReportType::Category => ['Categoria', 'Competência', 'Devedor', 'Data', 'Descrição', 'Origem', 'Parcela', 'Valor'],
+            ReportType::Debts => ['Devedor', 'Competência', 'Tipo', 'Data da compra', 'Recebido em', 'Descrição', 'Origem', 'Categoria', 'Vencimento', 'Parcela', 'Valor'],
+            ReportType::Origin => ['Origem', 'Vencimento', 'Competência', 'Devedor', 'Data da compra', 'Descrição', 'Categoria', 'Parcela', 'Valor'],
+            ReportType::Category => ['Categoria', 'Competência', 'Devedor', 'Data da compra', 'Descrição', 'Origem', 'Parcela', 'Valor'],
             ReportType::Statement => ['Data', 'Tipo', 'Devedor', 'Competência', 'Descrição', 'Origem', 'Categoria', 'Parcela', 'Valor'],
             ReportType::Balance => ['Devedor', 'Competência', 'Lançamentos', 'Recebimentos', 'Saldo'],
         };
@@ -76,9 +84,9 @@ final class ReportXlsx
     private static function widths(ReportType $type): array
     {
         return match ($type) {
-            ReportType::Debts => [22, 13, 13, 12, 36, 20, 18, 11, 9, 16],
-            ReportType::Origin => [20, 11, 13, 22, 12, 36, 18, 9, 16],
-            ReportType::Category => [20, 13, 22, 12, 36, 20, 9, 16],
+            ReportType::Debts => [22, 13, 13, 16, 13, 36, 20, 18, 11, 9, 16],
+            ReportType::Origin => [20, 11, 13, 22, 16, 36, 18, 9, 16],
+            ReportType::Category => [20, 13, 22, 16, 36, 20, 9, 16],
             ReportType::Statement => [12, 13, 22, 13, 36, 20, 18, 9, 16],
             ReportType::Balance => [24, 13, 16, 16, 16],
         };
@@ -187,6 +195,12 @@ final class ReportXlsx
             : new DateTimeCell($date->toDateTimeImmutable(), self::style(format: self::DATE_FORMAT));
     }
 
+    /** A competência como data (o dia 1º do mês) mostrada `mm/aaaa`: ordena por ano e depois mês, e o Excel filtra por ela. */
+    private static function period(Period $period): Cell
+    {
+        return new DateTimeCell(new DateTimeImmutable($period->value().'-01'), self::style(format: self::PERIOD_FORMAT));
+    }
+
     /** Um estilo com a mesma fonte do resto da planilha (sem isso o número sairia em Arial e o texto em Calibri). */
     private static function style(bool $bold = false, ?string $format = null, ?string $background = null): Style
     {
@@ -231,9 +245,10 @@ final class ReportXlsx
                 foreach ($period->movements as $line) {
                     yield new Row([
                         self::text($member->name),
-                        self::text($period->period->value()),
+                        self::period($period->period),
                         self::text(self::MOVEMENT),
                         self::date($line->dateBuy),
+                        self::date(null),
                         self::text($line->description),
                         self::text($line->originName ?? 'Sem origem'),
                         self::text($line->categoryName),
@@ -246,8 +261,9 @@ final class ReportXlsx
                 foreach ($period->receipts as $line) {
                     yield new Row([
                         self::text($member->name),
-                        self::text($period->period->value()),
+                        self::period($period->period),
                         self::text(self::RECEIPT),
+                        self::date(null),
                         self::date($line->dateReceipt),
                         self::text($line->description),
                         self::text(null),
@@ -270,7 +286,7 @@ final class ReportXlsx
                     yield new Row([
                         self::text($group->name),
                         self::integer($group->payday),
-                        self::text($period->period->value()),
+                        self::period($period->period),
                         self::text($line->memberName),
                         self::date($line->dateBuy),
                         self::text($line->description),
@@ -291,7 +307,7 @@ final class ReportXlsx
                 foreach ($period->lines as $line) {
                     yield new Row([
                         self::text($group->name),
-                        self::text($period->period->value()),
+                        self::period($period->period),
                         self::text($line->memberName),
                         self::date($line->dateBuy),
                         self::text($line->description),
@@ -312,7 +328,7 @@ final class ReportXlsx
                 self::date($line->date),
                 self::text($line->kind === ReportLineKind::Movement ? self::MOVEMENT : self::RECEIPT),
                 self::text($line->memberName),
-                self::text($line->period->value()),
+                self::period($line->period),
                 self::text($line->description),
                 self::text($line->kind === ReportLineKind::Movement ? ($line->originName ?? 'Sem origem') : null),
                 self::text($line->categoryName),
@@ -329,7 +345,7 @@ final class ReportXlsx
             foreach ($member->periods as $period) {
                 yield new Row([
                     self::text($member->name),
-                    self::text($period->period->value()),
+                    self::period($period->period),
                     self::money($period->totals->movements),
                     self::money($period->totals->receipts),
                     self::money($period->totals->balance()),

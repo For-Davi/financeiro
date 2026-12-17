@@ -1,6 +1,7 @@
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
+import { DateInput, MonthInput } from '@/components/ledger/br-date-input';
 import { FormErrors, Warnings } from '@/components/ledger/form-feedback';
 import LookupSelect from '@/components/ledger/lookup-select';
 import { Button } from '@/components/ui/button';
@@ -190,16 +191,11 @@ function MovementForm({
 
                         <div className="grid gap-2">
                             <Label htmlFor="movement-period">Competência</Label>
-                            <Input
+                            <MonthInput
                                 id="movement-period"
                                 name="period"
-                                placeholder="AAAA-MM"
-                                pattern="\d{4}-(0[1-9]|1[0-2])"
-                                title="Mês no formato AAAA-MM, como 2027-01"
                                 defaultValue={item?.period ?? defaults.period}
                                 required
-                                maxLength={7}
-                                autoComplete="off"
                             />
                             <InputError message={errors.period} />
                         </div>
@@ -258,9 +254,8 @@ function MovementForm({
 
                     <div className="grid gap-2">
                         <Label htmlFor="movement-date">Data da compra</Label>
-                        <Input
+                        <DateInput
                             id="movement-date"
-                            type="date"
                             name="date_buy"
                             // Registro sem data abre em branco: hoje só é sugerido para um lançamento novo.
                             defaultValue={

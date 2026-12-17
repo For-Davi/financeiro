@@ -115,7 +115,8 @@ abstract class LedgerRequest extends FormRequest
     private function validPeriod(string $attribute, mixed $value, Closure $fail): void
     {
         if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $value) !== 1 || Period::tryParse((string) $value) === null) {
-            $fail('A competência precisa ser um mês no formato AAAA-MM, como 2027-01.');
+            // A tela manda `AAAA-MM` sozinha a partir do `mm/aaaa` digitado; este texto é para quem fala com a rota direto.
+            $fail('A competência precisa ser um mês no formato mm/aaaa, como 01/2027.');
         }
     }
 }

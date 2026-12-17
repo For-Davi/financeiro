@@ -428,16 +428,26 @@ class LedgerScreensTest extends TestCase
     {
         $this->lancamento();
 
-        $resposta = $this->actingAs($this->admin)->get('/lancamentos?devedor=all&origem=all&categoria=&de=&ate=&busca=');
+        $resposta = $this->actingAs($this->admin)->get('/lancamentos?devedor=all&origem=all&categoria=&de=&ate=&busca=&parcelas=all');
 
         $resposta->assertOk();
         $this->assertCount(1, $this->props($resposta)['movements']['data']);
-        $this->assertSame(['devedor' => null, 'origem' => null, 'categoria' => null, 'de' => null, 'ate' => null, 'busca' => null], $this->props($resposta)['filters']);
+        // Sem filtro tudo é `null`; só a ordem volta sempre, com a padrão (o seletor precisa de um item marcado).
+        $this->assertSame(
+            [
+                'devedor' => null, 'origem' => null, 'categoria' => null, 'de' => null, 'ate' => null, 'busca' => null,
+                'compra_de' => null, 'compra_ate' => null, 'valor_de' => null, 'valor_ate' => null, 'parcelas' => null, 'ordem' => 'period_desc',
+            ],
+            $this->props($resposta)['filters'],
+        );
 
         $filtrado = $this->actingAs($this->admin)->get("/lancamentos?devedor={$this->devedor->id}&de=2027-01&ate=2027-02&busca=%20casa%20");
 
         $this->assertSame(
-            ['devedor' => $this->devedor->id, 'origem' => null, 'categoria' => null, 'de' => '2027-01', 'ate' => '2027-02', 'busca' => 'casa'],
+            [
+                'devedor' => $this->devedor->id, 'origem' => null, 'categoria' => null, 'de' => '2027-01', 'ate' => '2027-02', 'busca' => 'casa',
+                'compra_de' => null, 'compra_ate' => null, 'valor_de' => null, 'valor_ate' => null, 'parcelas' => null, 'ordem' => 'period_desc',
+            ],
             $this->props($filtrado)['filters'],
         );
     }

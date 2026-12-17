@@ -1,5 +1,6 @@
 import { Form } from '@inertiajs/react';
 import InputError from '@/components/input-error';
+import { DateInput, MonthInput } from '@/components/ledger/br-date-input';
 import { FormErrors, Warnings } from '@/components/ledger/form-feedback';
 import LookupSelect from '@/components/ledger/lookup-select';
 import { Button } from '@/components/ui/button';
@@ -99,19 +100,14 @@ export function ReceiptFormDialog({
                                             <Label htmlFor="receipt-period">
                                                 Competência
                                             </Label>
-                                            <Input
+                                            <MonthInput
                                                 id="receipt-period"
                                                 name="period"
-                                                placeholder="AAAA-MM"
-                                                pattern="\d{4}-(0[1-9]|1[0-2])"
-                                                title="Mês no formato AAAA-MM, como 2027-01"
                                                 defaultValue={
                                                     item?.period ??
                                                     defaults.period
                                                 }
                                                 required
-                                                maxLength={7}
-                                                autoComplete="off"
                                             />
                                             <InputError
                                                 message={errors.period}
@@ -123,9 +119,8 @@ export function ReceiptFormDialog({
                                         <Label htmlFor="receipt-date">
                                             Data do recebimento
                                         </Label>
-                                        <Input
+                                        <DateInput
                                             id="receipt-date"
-                                            type="date"
                                             name="date_receipt"
                                             // Registro sem data abre em branco: hoje só é sugerido para um novo.
                                             defaultValue={

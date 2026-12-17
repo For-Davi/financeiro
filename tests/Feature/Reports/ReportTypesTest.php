@@ -471,10 +471,10 @@ class ReportTypesTest extends TestCase
         $linhas = $this->planilha(ReportType::Origin);
 
         $this->assertCount(7, $linhas);
-        // Origem, Vencimento, Competência, Devedor, Data, Descrição, Categoria, Parcela, Valor
-        $this->assertEquals(['Itaú', 5, '2027-01', 'Ana', '10/12/2026', 'arroz', 'Mercado', '1/1', 30], $linhas[0]);
-        $this->assertEquals(['Itaú', 5, '2027-02', 'Beto', '02/01/2027', 'jogo', 'Lazer', '1/1', 20], $linhas[1]);
-        $this->assertEquals(['Sem origem', '', '2027-01', 'Ana', '30/12/2026', 'sem origem', '', '1/1', 50], $linhas[6]);
+        // Origem, Vencimento, Competência (data, dia 1), Devedor, Data da compra, Descrição, Categoria, Parcela, Valor
+        $this->assertEquals(['Itaú', 5, '01/01/2027', 'Ana', '10/12/2026', 'arroz', 'Mercado', '1/1', 30], $linhas[0]);
+        $this->assertEquals(['Itaú', 5, '01/02/2027', 'Beto', '02/01/2027', 'jogo', 'Lazer', '1/1', 20], $linhas[1]);
+        $this->assertEquals(['Sem origem', '', '01/01/2027', 'Ana', '30/12/2026', 'sem origem', '', '1/1', 50], $linhas[6]);
         $this->assertSame(['Itaú', 'Itaú', 'Itaú', 'Nubank', 'Nubank', 'Nubank', 'Sem origem'], array_column($linhas, 0));
     }
 
@@ -483,10 +483,10 @@ class ReportTypesTest extends TestCase
         $linhas = $this->planilha(ReportType::Category);
 
         $this->assertCount(7, $linhas);
-        // Categoria, Competência, Devedor, Data, Descrição, Origem, Parcela, Valor
-        $this->assertEquals(['Lazer', '2027-02', 'Beto', '02/01/2027', 'jogo', 'Itaú', '1/1', 20], $linhas[0]);
-        $this->assertEquals(['Sem categoria', '2027-01', 'Ana', '30/12/2026', 'sem origem', 'Sem origem', '1/1', 50], $linhas[5], 'uma compra sem origem e sem categoria aparece nas duas coisas');
-        $this->assertEquals(['Sem categoria', '2027-02', 'Beto', '25/01/2027', 'sem categoria', 'Itaú', '1/1', 150], $linhas[6]);
+        // Categoria, Competência (data, dia 1), Devedor, Data da compra, Descrição, Origem, Parcela, Valor
+        $this->assertEquals(['Lazer', '01/02/2027', 'Beto', '02/01/2027', 'jogo', 'Itaú', '1/1', 20], $linhas[0]);
+        $this->assertEquals(['Sem categoria', '01/01/2027', 'Ana', '30/12/2026', 'sem origem', 'Sem origem', '1/1', 50], $linhas[5], 'uma compra sem origem e sem categoria aparece nas duas coisas');
+        $this->assertEquals(['Sem categoria', '01/02/2027', 'Beto', '25/01/2027', 'sem categoria', 'Itaú', '1/1', 150], $linhas[6]);
         $this->assertSame(['Lazer', 'Lazer', 'Mercado', 'Mercado', 'Mercado', 'Sem categoria', 'Sem categoria'], array_column($linhas, 0));
     }
 
@@ -495,9 +495,9 @@ class ReportTypesTest extends TestCase
         $linhas = $this->planilha(ReportType::Statement);
 
         $this->assertCount(9, $linhas);
-        // Data, Tipo, Devedor, Competência, Descrição, Origem, Categoria, Parcela, Valor
-        $this->assertEquals(['05/12/2026', 'Lançamento', 'Beto', '2027-01', 'leite', 'Nubank', 'Mercado', '1/1', 50], $linhas[0]);
-        $this->assertEquals(['05/01/2027', 'Recebimento', 'Ana', '2027-01', 'pix da ana', '', '', '', 50], $linhas[5]);
+        // Data (a da compra, ou a do recebimento), Tipo, Devedor, Competência (data, dia 1), Descrição, Origem, Categoria, Parcela, Valor
+        $this->assertEquals(['05/12/2026', 'Lançamento', 'Beto', '01/01/2027', 'leite', 'Nubank', 'Mercado', '1/1', 50], $linhas[0]);
+        $this->assertEquals(['05/01/2027', 'Recebimento', 'Ana', '01/01/2027', 'pix da ana', '', '', '', 50], $linhas[5]);
         $this->assertSame('Lançamento', $linhas[6][1], 'cinema, depois do recebimento: a ordem é só pela data');
         $this->assertSame(7, count(array_filter($linhas, fn (array $l): bool => $l[1] === 'Lançamento')));
         $this->assertSame(2, count(array_filter($linhas, fn (array $l): bool => $l[1] === 'Recebimento')));
@@ -508,12 +508,12 @@ class ReportTypesTest extends TestCase
     {
         $linhas = $this->planilha(ReportType::Balance);
 
-        // Devedor, Competência, Lançamentos, Recebimentos, Saldo
+        // Devedor, Competência (data, dia 1), Lançamentos, Recebimentos, Saldo
         $this->assertEquals([
-            ['Ana', '2027-01', 180, 50, 130],
-            ['Ana', '2027-02', 200, 0, 200],
-            ['Beto', '2027-01', 50, 0, 50],
-            ['Beto', '2027-02', 170, 30, 140],
+            ['Ana', '01/01/2027', 180, 50, 130],
+            ['Ana', '01/02/2027', 200, 0, 200],
+            ['Beto', '01/01/2027', 50, 0, 50],
+            ['Beto', '01/02/2027', 170, 30, 140],
         ], $linhas);
     }
 
@@ -536,7 +536,7 @@ class ReportTypesTest extends TestCase
             return [$lancamentos, $recebimentos];
         };
 
-        $this->assertSame(['600.00', '80.00'], $somar(ReportType::Debts, 9, 2));
+        $this->assertSame(['600.00', '80.00'], $somar(ReportType::Debts, 10, 2));
         $this->assertSame(['600.00', '80.00'], $somar(ReportType::Statement, 8, 1));
         $this->assertSame(['600.00', '0.00'], $somar(ReportType::Origin, 8));
         $this->assertSame(['600.00', '0.00'], $somar(ReportType::Category, 7));
@@ -554,9 +554,9 @@ class ReportTypesTest extends TestCase
     public function test_cabecalho_aba_larguras_painel_fixo_e_filtro_de_cada_tipo(): void
     {
         $esperado = [
-            'debts' => ['aba' => 'Dívidas', 'ultima' => 'J', 'linhas' => 9, 'cabecalho' => ['Devedor', 'Competência', 'Tipo', 'Data', 'Descrição', 'Origem', 'Categoria', 'Vencimento', 'Parcela', 'Valor']],
-            'origin' => ['aba' => 'Por origem', 'ultima' => 'I', 'linhas' => 7, 'cabecalho' => ['Origem', 'Vencimento', 'Competência', 'Devedor', 'Data', 'Descrição', 'Categoria', 'Parcela', 'Valor']],
-            'category' => ['aba' => 'Por categoria', 'ultima' => 'H', 'linhas' => 7, 'cabecalho' => ['Categoria', 'Competência', 'Devedor', 'Data', 'Descrição', 'Origem', 'Parcela', 'Valor']],
+            'debts' => ['aba' => 'Dívidas', 'ultima' => 'K', 'linhas' => 9, 'cabecalho' => ['Devedor', 'Competência', 'Tipo', 'Data da compra', 'Recebido em', 'Descrição', 'Origem', 'Categoria', 'Vencimento', 'Parcela', 'Valor']],
+            'origin' => ['aba' => 'Por origem', 'ultima' => 'I', 'linhas' => 7, 'cabecalho' => ['Origem', 'Vencimento', 'Competência', 'Devedor', 'Data da compra', 'Descrição', 'Categoria', 'Parcela', 'Valor']],
+            'category' => ['aba' => 'Por categoria', 'ultima' => 'H', 'linhas' => 7, 'cabecalho' => ['Categoria', 'Competência', 'Devedor', 'Data da compra', 'Descrição', 'Origem', 'Parcela', 'Valor']],
             'statement' => ['aba' => 'Extrato', 'ultima' => 'I', 'linhas' => 9, 'cabecalho' => ['Data', 'Tipo', 'Devedor', 'Competência', 'Descrição', 'Origem', 'Categoria', 'Parcela', 'Valor']],
             'balance' => ['aba' => 'Saldo geral', 'ultima' => 'E', 'linhas' => 4, 'cabecalho' => ['Devedor', 'Competência', 'Lançamentos', 'Recebimentos', 'Saldo']],
         ];

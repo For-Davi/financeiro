@@ -16,9 +16,10 @@ use Illuminate\Support\Collection;
  */
 final class MovementRows
 {
-    public static function page(MovementFilter $filter, int $perPage): LengthAwarePaginator
+    /** A ordem padrão é a competência mais nova primeiro; a tela de lançamentos deixa escolher outra. */
+    public static function page(MovementFilter $filter, int $perPage, MovementOrder $order = MovementOrder::PeriodDesc): LengthAwarePaginator
     {
-        $page = MovementOrder::PeriodDesc->apply($filter->apply(Movement::query()))
+        $page = $order->apply($filter->apply(Movement::query()))
             ->with(['member:id,name,archived_at', 'origin:id,name,archived_at', 'category:id,name,archived_at'])
             ->paginate($perPage)
             ->withQueryString();

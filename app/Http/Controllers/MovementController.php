@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ledger\ManageMovements;
 use App\Domain\Support\Money;
+use App\Http\Presenters\DateShortcuts;
 use App\Http\Presenters\LedgerLookups;
 use App\Http\Presenters\MovementRows;
 use App\Http\Requests\Ledger\MovementDeleteRequest;
@@ -27,13 +28,18 @@ class MovementController extends LedgerController
     {
         $filter = $request->toFilter();
 
-        // A soma de tudo o que o filtro pega (não só da página), em DECIMAL no banco: nenhum float no caminho.
-        $total = Money::of((string) $filter->apply(Movement::query())->toBase()->selectRaw('COALESCE(SUM(value), 0) as total')->value('total'));
+        // Soma, quantidade e média de tudo o que o filtro pega (não só da página), em DECIMAL no banco: nenhum float no caminho.
+        $stats = $filter->apply(Movement::query())->toBase()
+            ->selectRaw('COUNT(*) as n, COALESCE(SUM(value), 0) as total, COALESCE(ROUND(AVG(value), 2), 0) as average')
+            ->first();
 
         return Inertia::render('movements/index', [
-            'movements' => MovementRows::page($filter, self::PER_PAGE),
+            'movements' => MovementRows::page($filter, self::PER_PAGE, $request->order()),
             'filters' => $request->filters(),
-            'total' => $total->format(),
+            'total' => Money::of((string) $stats?->total)->format(),
+            'count' => (int) $stats?->n,
+            'average' => Money::of((string) $stats?->average)->format(),
+            'shortcuts' => DateShortcuts::purchase(now()),
             'members' => LedgerLookups::members(),
             'origins' => LedgerLookups::origins(),
             'categories' => LedgerLookups::categories(),

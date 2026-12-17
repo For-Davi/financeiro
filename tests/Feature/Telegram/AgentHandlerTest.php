@@ -1237,10 +1237,12 @@ class AgentHandlerTest extends TestCase
 
         $planilha = $this->parteDoXlsx($bytes, 'xl/worksheets/sheet1.xml');
 
-        foreach (['Lançamento', 'Recebimento', 'Tênis', 'Sem origem', '2027-01', 'Fulano'] as $texto) {
+        foreach (['Lançamento', 'Recebimento', 'Tênis', 'Sem origem', 'Fulano'] as $texto) {
             $this->assertStringContainsString($texto, $planilha, $texto);
         }
 
+        $this->assertStringContainsString('<v>46388</v>', $planilha, 'a competência 01/2027 vai como data (01/01/2027), não como texto');
+        $this->assertStringNotContainsString('2027-01', $planilha);
         $this->assertStringContainsString('<v>100</v>', $planilha, 'o lançamento, como número');
         $this->assertStringContainsString('<v>30</v>', $planilha, 'o recebimento, como número');
     }

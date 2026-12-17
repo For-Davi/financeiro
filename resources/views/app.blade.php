@@ -16,11 +16,11 @@
         {{-- Cor de fundo da página conforme o tema definido em app.css --}}
         <style>
             html {
-                background-color: oklch(1 0 0);
+                background-color: oklch(0.97 0.012 250);
             }
 
             html.dark {
-                background-color: oklch(0.145 0 0);
+                background-color: oklch(0.2 0.045 262);
             }
         </style>
 

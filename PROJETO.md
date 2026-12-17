@@ -1064,6 +1064,19 @@ Ubuntu 24.04 LTS com 2 GB de RAM. Por causa do painel, **exige domínio e HTTPS*
 
 **Pronto quando:** o bot e o painel respondem pela VPS com o PC desligado, e há uma cópia recente do backup fora dela.
 
+### Fase 8 — Melhorias do painel (pedido por Carlos em 2026-12-17, com a VPS no ar)
+
+Pedido fora da ordem das fases (a F7-06 e o "SSH só por chave" seguem pendentes): Carlos mandou fazer agora. Datas no padrão do Brasil, nas telas e nos arquivos: `dd/mm/aaaa` e `mm/aaaa` (a barra, não o hífen). **Por dentro nada muda:** URL, banco e API seguem em ISO (`AAAA-MM-DD`, `AAAA-MM`).
+
+- [x] **F8-01 Lançamentos: ordenação e filtros novos.** O domínio já tinha `MovementOrder` (6 ordens) e filtros de data da compra e de valor; faltava ligar à tela.
+  - Ordenar por competência, data da compra ou valor (mais novo/antigo, maior/menor): seletor "Ordenar por" e clique no título das colunas. Padrão segue "competência mais nova primeiro".
+  - Filtros: data da compra de/até; atalhos "Este mês", "Mês passado", "Últimos 30 dias", "Este ano"; valor de/até; tipo de compra (todas, parceladas, à vista).
+  - Totais do filtro: soma (já havia), quantidade e média.
+- [x] **F8-02 Datas no padrão do Brasil nos campos.** Campo `mm/aaaa` (competência) e `dd/mm/aaaa` (data, com calendário) com máscara; o navegador manda ISO. Vale para filtros de lançamentos, recebimentos e dashboard, e para os formulários de lançar e receber.
+- [x] **F8-03 XLSX: data da compra explícita.** A data já saía, mas numa coluna só chamada "Data" (mistura compra e recebimento em *Dívidas* e *Extrato*). Passa a "Data da compra"; em *Dívidas* ganha também "Recebido em". A competência vira data com formato `mm/aaaa` (ordena certo no Excel).
+
+**Pronto quando:** a lista de lançamentos ordena e filtra como acima, nenhum campo pede `AAAA-MM`, e o XLSX mostra a data da compra com o nome certo.
+
 ---
 
 ## 14. Testes e verificação
@@ -1370,4 +1383,6 @@ Premissas: 15 interações/dia (450/mês), ~2,5 chamadas ao modelo por interaç�
 | 2026-12-16 | E-mail e endereço confiável | Carlos conferiu os saldos do painel contra o `dalle-cost` (**bateram**) e o "esqueci a senha" por e-mail na VPS. 🔒 Faltava na F6-10: o link de redefinição saía com o `Host` do pedido. Agora `trustHosts` (`bootstrap/app.php`) só aceita o endereço do `APP_URL`, `localhost` e `127.0.0.1` (os dois para o teste por túnel); não vale em `local`. Suíte **3.543 testes** passando; `pint --test` limpo. Conferido na VPS: endereço forjado responde 400, o normal 200. |
 | 2026-12-16 | F7-01 (concluída) | Acesso por chave SSH criado. **F7-01 `[x]`.** Firewall e atualizações automáticas conferidos (nota na F7-02). Próxima: a virada (F7-05). |
 | 2026-12-16 | F7-05 Virada (concluída) | Bot e agendador do PC desativados; `dalle-cost` em manutenção; dados do dia importados com `--fresh` (15 devedores, 31 categorias, 37 origens, 1.998 lançamentos, 45 recebimentos); `legacy:reconcile` **fecha ao centavo** antes e depois do reagrupamento (163 compras, 4 parcelas avulsas); serviços do systemd na VPS (`active`, sem reinício); site em `financeiro/public` com PHP 8.3 (antes 8.2). Carlos confirmou que deu certo. **F7-03, F7-04 e F7-05 `[x]`.** O `db:backup` rodou na VPS depois da virada e gravou o `.sql.gz` conferido (49,1 KB). Pendente: F7-06 (backup fora da VPS) e o "SSH só por chave" (F7-02). |
+| 2026-12-17 | Fase 8 (decisão) | Carlos confirmou a hospedagem funcionando e pediu, antes da F7-06: mais filtros e ordenação nos lançamentos, datas no padrão Brasil em todo lugar e data da compra no XLSX. Tudo que foi sugerido entra ("pode fazer tudo"). O XLSX já tinha a data da compra (coluna "Data"); a mudança é o nome e a separação do recebimento. Tarefas F8-01 a F8-03 na seção 13. |
+| 2026-12-17 | F8-01 a F8-03 (concluídas) | **Lançamentos:** ordenação (6 ordens, por seletor e por clique no título de Competência, Compra e Valor), filtros de data da compra (com atalhos), valor de/até e parceladas/à vista, e totais com soma, quantidade e média (uma consulta só). Parâmetros novos na URL: `compra_de`, `compra_ate`, `valor_de`, `valor_ate`, `parcelas`, `ordem`; o valor aceita `1.250,50`; data inicial maior que a final e valor mínimo maior que o máximo dão erro no campo. **Datas:** `dd/mm/aaaa` e `mm/aaaa` com máscara (`resources/js/lib/br-date.ts`, `br-date-input.tsx`), calendário nas datas; o campo escondido leva o ISO, então URL, banco e API não mudam (as descrições das ferramentas da IA seguem `AAAA-MM` de propósito). Vale para filtros de lançamentos, recebimentos e dashboard e para os formulários de lançar e receber. **XLSX:** "Data" virou "Data da compra"; *Dívidas* ganhou "Recebido em" (cada linha preenche só a sua); a competência é data com formato `mm/aaaa` nos 5 tipos. Decisão: o *Extrato* mantém a coluna única "Data", por ser uma linha do tempo que mistura compra e recebimento. Ordenação e filtros novos são só da tela de lançamentos; recebimentos e dashboard ganharam só o formato das datas. Suíte **3.579 testes** passando; `pint --test`, `tsc --noEmit` e `npm run build` limpos; script de conferência das datas (65 casos, fora do repositório) passou. Sem verificação visual no navegador. |
 | | | |
